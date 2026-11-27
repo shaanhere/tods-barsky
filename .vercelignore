@@ -1,0 +1,9 @@
+node_modules
+.next
+out
+.env
+.env*.local
+REFERENCE IMAGES FOR BG
+clinic-notes.txt
+start-dev.bat
+tsconfig.tsbuildinfo

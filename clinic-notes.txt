@@ -1,0 +1,34 @@
+# Verified Clinic & Doctor Grounding Notes — Todd Barsky, DDS, FACP
+Sources: Official Google Maps Places API (New) [Place ID: ChIJ78yWyeXH2YgRaQBhU-vERSg] + Official Practice Website (https://barskydds.com/) + Real 360° Interior Panoramas in public/reference-photos/
+
+## Practice Identity & Location
+- Practice Name: Todd Barsky, DDS, FACP (Barsky DDS — South Miami Prosthodontics)
+- Specialty Positioning: Dedicated Fee-for-Service Specialist Prosthodontic & Comprehensive Restorative Practice
+- Verified Rating: 4.8 ★ (47 Verified Google Reviews)
+- Address: 7600 SW 57th Ave (7600 S. Red Road, Suite 116), South Miami, FL 33143
+- Coordinates: 25.7002754, -80.2856533
+- Phone: (305) 667-7543 / +1 (305) 667-7543
+- Hours: Mon–Thu: 8:30 AM – 5:30 PM | Fri: 9:00 AM – 12:00 PM | Sat–Sun: Closed
+- Verified Accessibility & Payment: Wheelchair-Accessible Parking, Entrance & Restroom; Credit / Debit / NFC Tap-to-Pay; Appointments Recommended.
+
+## Verified Doctors & Concierge Team
+1. Dr. Todd B. Barsky, DDS, FACP — Board-Certified Prosthodontist ("Smile Architect")
+   - Fellowship & Board Certification: Fellow of the American College of Prosthodontists (FACP); Board-Certified by the American Board of Prosthodontics (only ~30% of prosthodontic graduates pass the rigorous multi-year board certification exams; acts in a diplomatic educational capacity for the ACP).
+   - Prosthodontics Specialty Residency (3 Years Post-DDS): U.S. Army Medical Department, Fort Gordon, Georgia (ADA-approved specialty training in complex prosthetics, materials science, and specialized laboratory mastery).
+   - Dental Degree (DDS): University of Maryland, Baltimore College of Dental Surgery.
+   - Undergraduate Degree: Bachelor of Science (B.S.), George Washington University, Washington, D.C.
+   - Professional Memberships: American College of Prosthodontists (ACP), Academy of Osseointegration (AO), American Dental Association (ADA), Florida Dental Association (FDA), South Florida District Dental Association.
+   - Clinical Focus: Multidisciplinary root-cause diagnostics, full-mouth reconstruction, dental implants & All-on-4®, complex implant crown & custom abutment rehabilitation, natural porcelain veneers, Invisalign®, TMJ syndrome, sedation dentistry, and maxillofacial/post-trauma prosthetics.
+
+2. Dr. Jorge Fernandez-Abril, DDS — Restorative, Cosmetic & Comprehensive Dentist
+   - Dental Degree (DDS): University of Maryland Dental School (Class of 2004; second dentist in his family alongside his sister).
+   - Undergraduate Degree: B.S. in Zoology, University of Florida (South Florida native; alumnus of Belen Jesuit Preparatory School).
+   - Clinical Philosophy: Over 14 years of restorative, cosmetic, and family dental experience; conducts thorough dental, periodontal, radiographic, and oral cancer evaluations to deliver gentle, predictable, long-lasting care and clear patient education.
+
+3. Katrina — Office Manager & Specialist Patient Concierge
+   - Coordinates unhurried 1-on-1 specialist evaluations, out-of-state patient travel logistics (including patients flying in from New York City), pre-visit X-ray and diagnostic record reviews, and transparent upfront treatment roadmaps.
+
+## Real Interior Architectural Palette (from public/reference-photos/)
+- Suite 116 Entry & Waiting Lounge: Warm walnut wood-plank flooring, soft alabaster/warm-ivory architectural walls, curved deep coastal-navy reception window with crisp white trim, tufted dove-gray lounge armchairs, white orchids on glass accent tables, and coastal abstract artwork.
+- Prosthodontic Precision Suites & In-House Smile Lab: Sculpted taupe/champagne ergonomic dental chairs, dark espresso/walnut cabinetry with crisp white stone countertops, overhead articulated LED exam lighting, prosthodontic cast display shelving, dual-autoclave sterilization alcove, and bright white in-house prosthodontic laboratory.
+- Private Consultation Office: Frosted-glass privacy door, curved white glass consultation desk, mid-century warm-wood guest chairs, framed university & board-certification diplomas, and natural South Miami daylight filtering through lush green trees.

@@ -1,0 +1,87 @@
+'use client';
+
+import React from 'react';
+import { Compass, Eye, EyeOff } from 'lucide-react';
+import { UI_COPY, type CameraZoneId, type Lang } from '@/lib/clinicData';
+
+interface TourDockProps {
+  lang: Lang;
+  activeZone: CameraZoneId | null;
+  pure3dMode: boolean;
+  onSelectZone: (zone: CameraZoneId) => void;
+  onTogglePure3d: () => void;
+}
+
+export default function TourDock({
+  lang,
+  activeZone,
+  pure3dMode,
+  onSelectZone,
+  onTogglePure3d,
+}: TourDockProps) {
+  const t = UI_COPY[lang].dock;
+
+  const rooms: { id: CameraZoneId; label: string }[] = [
+    { id: 'reception', label: t.reception },
+    { id: 'suite', label: t.suite },
+    { id: 'lab', label: t.lab },
+    { id: 'consultation', label: t.consultation },
+  ];
+
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-3 z-50 flex flex-col items-center px-3">
+      {pure3dMode && (
+        <div className="luxury-glass-subtle pointer-events-auto mb-1.5 rounded-full px-3.5 py-1 text-center text-[11px] font-medium text-champagne-100">
+          <span className="inline-flex items-center gap-1.5">
+            <Compass className="h-3 w-3 animate-spin text-champagne-400" />
+            {t.orbitHint}
+          </span>
+        </div>
+      )}
+
+      <div className="luxury-glass-subtle pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full px-2 py-1.5 shadow-xl sm:gap-1.5 sm:px-2.5">
+        {rooms.map((room) => {
+          const isActive = activeZone === room.id;
+          return (
+            <button
+              key={room.id}
+              type="button"
+              onClick={() => onSelectZone(room.id)}
+              className={`rounded-full px-2.5 py-1 text-[10px] font-semibold tracking-wide transition sm:text-[11px] ${
+                isActive
+                  ? 'bg-champagne-400 text-slate-950 shadow-sm'
+                  : 'text-slate-200 hover:bg-white/10 hover:text-champagne-200'
+              }`}
+            >
+              {room.label}
+            </button>
+          );
+        })}
+
+        <span className="mx-0.5 hidden h-3.5 w-px bg-amber-200/20 sm:inline-block" />
+
+        <button
+          type="button"
+          onClick={onTogglePure3d}
+          className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[10px] font-semibold tracking-wide transition sm:text-[11px] ${
+            pure3dMode
+              ? 'bg-emerald-400 text-slate-950 shadow-md'
+              : 'border border-amber-200/30 bg-slate-950/65 text-champagne-200 hover:border-amber-200/60'
+          }`}
+        >
+          {pure3dMode ? (
+            <>
+              <Eye className="h-3 w-3" />
+              <span>{t.exit3d}</span>
+            </>
+          ) : (
+            <>
+              <EyeOff className="h-3 w-3 text-champagne-400" />
+              <span>{t.pure3d}</span>
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+}
