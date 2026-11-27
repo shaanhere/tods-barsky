@@ -397,7 +397,7 @@ export default function PatientStoriesCarousel({
         onPointerEnter={handleDeckPointerEnter}
         onClick={handleDeckClick}
         onKeyDown={handleDeckKeyDown}
-        className="group pointer-events-auto relative w-full max-w-[395px] cursor-pointer pb-2.5 focus:outline-none"
+        className="group pointer-events-auto relative w-full max-w-[395px] scroll-mt-20 cursor-pointer pb-2.5 focus:outline-none"
       >
         {/* Tilted Stacked Card Edge #2 (Deepest Peek) */}
         <div

@@ -29,12 +29,12 @@ export default function TransparencySection({
       <h2 className="mt-2 font-serif text-xl font-semibold leading-snug text-white sm:text-2xl">
         {t.title}
       </h2>
-      <p className="mt-1.5 text-xs leading-relaxed text-slate-200">
+      <p className="hud-read-16 mt-1.5 text-xs leading-relaxed text-slate-200">
         {t.subtitle}
       </p>
 
       {/* Compact 3-Item Accordion */}
-      <div className="mt-3.5 space-y-2">
+      <div className="mt-auto space-y-2 pt-3.5">
         {t.pillars.map((pillar, idx) => {
           const isOpen = openIdx === idx;
           return (
@@ -52,7 +52,7 @@ export default function TransparencySection({
                   <span className="font-serif text-base font-semibold text-champagne-300">
                     {pillar.step}
                   </span>
-                  <span className="hud-fast-read text-xs font-semibold text-white">
+                  <span className="hud-read-16 text-xs font-semibold text-white">
                     {pillar.title}
                   </span>
                 </div>
@@ -63,7 +63,7 @@ export default function TransparencySection({
                 />
               </button>
               {isOpen && (
-                <div className="hud-fast-read border-t border-white/10 px-3.5 pb-3 pt-2 text-xs leading-relaxed text-slate-200">
+                <div className="hud-read-16 border-t border-white/10 px-3.5 pb-3 pt-2 text-xs leading-relaxed text-slate-200">
                   {pillar.body}
                 </div>
               )}

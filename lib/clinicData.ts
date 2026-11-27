@@ -221,7 +221,9 @@ export function getYoutubeThumbUrl(youtubeId: string): string {
 }
 
 export function getYoutubeWatchUrl(youtubeId: string): string {
-  return `https://www.youtube.com/watch?v=${youtubeId}`;
+  return youtubeId === '-6y7QPxJXUQ'
+    ? `https://www.youtube.com/watch?v=${youtubeId}&t=8s`
+    : `https://www.youtube.com/watch?v=${youtubeId}`;
 }
 
 export const ARCHITECTURAL_HOTSPOTS: HotspotInfo[] = [
@@ -729,7 +731,7 @@ export const UI_COPY = {
       pure3d: 'Hide UI / Pure 3D Tour',
       exit3d: 'Show UI / Exit 3D Tour',
       orbitHint:
-        'Pure 3D Tour Active · Drag to orbit, scroll to zoom, or jump between Suite 116 rooms below',
+        'Pure 3D Tour · Scroll smoothly to walk through rooms · Double-tap / double-click anywhere to zoom · Drag to look',
     },
   },
   es: {
@@ -865,7 +867,7 @@ export const UI_COPY = {
       pure3d: 'Ocultar UI / Tour 3D Puro',
       exit3d: 'Mostrar UI / Salir Tour 3D',
       orbitHint:
-        'Tour 3D Activo · Arrastre para girar, use scroll para acercar o salte entre salas abajo',
+        'Tour 3D Puro · Desplace suave para recorrer salas · Doble toque / doble clic para acercar · Arrastre para mirar',
     },
   },
 } as const;

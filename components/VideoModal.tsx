@@ -142,11 +142,13 @@ export default function VideoModal({
           </div>
         </div>
 
-        {/* Lazy-Mounted Privacy-Enhanced YouTube Playlist Player */}
+        {/* Lazy-Mounted Privacy-Enhanced YouTube Playlist Player (CBS segment starts at 8s to skip disclaimer frame) */}
         <div className="relative aspect-video w-full bg-black">
           <iframe
             key={current.youtubeId}
-            src={`https://www.youtube-nocookie.com/embed/${current.youtubeId}?autoplay=1&rel=0&playlist=${orderedPlaylistIds}`}
+            src={`https://www.youtube-nocookie.com/embed/${current.youtubeId}?autoplay=1&rel=0${
+              current.youtubeId === '-6y7QPxJXUQ' ? '&start=8' : ''
+            }&playlist=${orderedPlaylistIds}`}
             title={lang === 'en' ? current.titleEn : current.titleEs}
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen

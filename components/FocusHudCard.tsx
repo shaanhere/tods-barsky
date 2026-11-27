@@ -1,6 +1,19 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+
+const HudCardExpandedContext = createContext<boolean>(false);
+
+export function useHudCardExpanded(): boolean {
+  return useContext(HudCardExpandedContext);
+}
 
 interface FocusHudCardProps {
   children: React.ReactNode;
@@ -31,6 +44,7 @@ export default function FocusHudCard({
   const retractCleanupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
   );
+  const lastPointerTypeRef = useRef<string>('mouse');
 
   const [isActive, setIsActive] = useState(false);
   const [isElevatedZ, setIsElevatedZ] = useState(false);
@@ -89,11 +103,19 @@ export default function FocusHudCard({
 
     if (!isActive) {
       const outerEl = outerRef.current;
+      const cardEl = cardRef.current;
       if (outerEl) {
-        const h = outerEl.offsetHeight;
-        if (h > 0) setLockedHeight(h);
+        const measuredH = Math.max(
+          outerEl.offsetHeight,
+          cardEl ? cardEl.offsetHeight : 0
+        );
+        if (measuredH > 0) {
+          setLockedHeight(measuredH);
+        }
         const w = outerEl.clientWidth;
-        if (w > 0) outerEl.style.setProperty('--rest-w', `${w}px`);
+        if (w > 0) {
+          outerEl.style.setProperty('--rest-w', `${w}px`);
+        }
       }
       setIsElevatedZ(true);
       setIsActive(true);
@@ -119,13 +141,13 @@ export default function FocusHudCard({
       leaveTimerRef.current = setTimeout(() => {
         leaveTimerRef.current = null;
         // Keep open if user is actively typing/selecting inside a form control within this card
-        const cardEl = cardRef.current;
+        const outerEl = outerRef.current;
         const activeEl =
           typeof document !== 'undefined' ? document.activeElement : null;
         if (
-          cardEl &&
+          outerEl &&
           activeEl &&
-          cardEl.contains(activeEl) &&
+          outerEl.contains(activeEl) &&
           activeEl.matches('input, select, textarea')
         ) {
           return;
@@ -143,7 +165,7 @@ export default function FocusHudCard({
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') {
         const activeEl = document.activeElement as HTMLElement | null;
-        if (activeEl && cardRef.current?.contains(activeEl)) {
+        if (activeEl && outerRef.current?.contains(activeEl)) {
           activeEl.blur();
         }
         deactivateCardImmediate();
@@ -151,20 +173,27 @@ export default function FocusHudCard({
     };
 
     const onDocPointerDown = (ev: PointerEvent) => {
-      const cardEl = cardRef.current;
-      if (cardEl && !cardEl.contains(ev.target as Node)) {
+      const outerEl = outerRef.current;
+      if (outerEl && !outerEl.contains(ev.target as Node)) {
         deactivateCardImmediate();
       }
     };
 
     const onWindowScroll = () => {
-      const cardEl = cardRef.current;
+      const outerEl = outerRef.current;
       const activeEl = document.activeElement;
       if (
-        cardEl &&
+        outerEl &&
         activeEl &&
-        cardEl.contains(activeEl) &&
+        outerEl.contains(activeEl) &&
         activeEl.matches('input, select, textarea')
+      ) {
+        return;
+      }
+      // On desktop, if cursor is still inside the outer wrapper/card, don't abruptly collapse mid-hover
+      if (
+        lastPointerTypeRef.current === 'mouse' &&
+        outerEl?.matches(':hover')
       ) {
         return;
       }
@@ -184,14 +213,28 @@ export default function FocusHudCard({
     };
   }, [isActive, deactivateCardImmediate]);
 
-  const handlePointerEnter = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'mouse') {
-      activateCard();
+  // Attach onMouseEnter and onMouseLeave to the OUTER fixed-height wrapper container
+  const handleMouseEnter = () => {
+    if (lastPointerTypeRef.current !== 'mouse') return;
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia('(hover: none) and (pointer: coarse)').matches
+    ) {
+      return;
     }
+    activateCard();
+  };
+
+  const handleMouseLeave = () => {
+    if (lastPointerTypeRef.current !== 'mouse') return;
+    // 150ms exit buffer prevents edge flicker
+    scheduleDeactivate(150);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    lastPointerTypeRef.current = e.pointerType || 'mouse';
     if (e.pointerType !== 'mouse') return;
+
     clearLeaveTimer();
     if (!isActive) {
       activateCard();
@@ -215,14 +258,8 @@ export default function FocusHudCard({
     });
   };
 
-  const handlePointerLeave = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'mouse') {
-      // 150ms exit buffer prevents edge flicker
-      scheduleDeactivate(150);
-    }
-  };
-
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    lastPointerTypeRef.current = e.pointerType || 'mouse';
     if (e.pointerType === 'mouse') return;
 
     const node = cardRef.current;
@@ -261,13 +298,17 @@ export default function FocusHudCard({
 
   const handleBlurCapture = (e: React.FocusEvent<HTMLDivElement>) => {
     const nextFocused = e.relatedTarget as Node | null;
-    if (cardRef.current && nextFocused && cardRef.current.contains(nextFocused)) {
+    if (
+      outerRef.current &&
+      nextFocused &&
+      outerRef.current.contains(nextFocused)
+    ) {
       return;
     }
     if (
       typeof window !== 'undefined' &&
       window.matchMedia('(hover: hover) and (pointer: fine)').matches &&
-      cardRef.current?.matches(':hover')
+      outerRef.current?.matches(':hover')
     ) {
       return;
     }
@@ -281,39 +322,49 @@ export default function FocusHudCard({
     : 'hud-focus-card--from-left';
 
   return (
-    <div
-      ref={outerRef}
-      id={id}
-      style={lockedHeight !== null ? { height: `${lockedHeight}px` } : undefined}
-      className={`pointer-events-none relative flex items-start ${anchorClass} ${
-        isElevatedZ ? 'z-40' : 'z-10'
-      } ${outerClassName}`}
-    >
+    <HudCardExpandedContext.Provider value={isActive}>
       <div
-        ref={cardRef}
-        data-lenis-prevent={isActive ? '' : undefined}
-        onPointerEnter={handlePointerEnter}
+        ref={outerRef}
+        id={id}
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
         onPointerMove={handlePointerMove}
-        onPointerLeave={handlePointerLeave}
         onPointerDown={handlePointerDown}
         onFocusCapture={handleFocusCapture}
         onBlurCapture={handleBlurCapture}
-        className={`hud-focus-card ${dirClass} ${
-          isActive ? 'hud-focus-card--active' : ''
-        } pointer-events-auto relative shrink-0 ${className}`}
+        style={
+          lockedHeight !== null ? { height: `${lockedHeight}px` } : undefined
+        }
+        className={`pointer-events-auto relative flex items-stretch ${anchorClass} ${
+          isElevatedZ ? 'z-40' : 'z-10'
+        } ${outerClassName}`}
       >
-        {/* Specular Champagne Border Light-Sheen Follow Layer */}
         <div
-          aria-hidden="true"
-          className="hud-focus-card__border-sheen pointer-events-none absolute inset-0 rounded-[inherit]"
-        />
-        <div
-          aria-hidden="true"
-          className="hud-focus-card__surface-sheen pointer-events-none absolute inset-0 rounded-[inherit]"
-        />
+          ref={cardRef}
+          data-lenis-prevent={isActive ? '' : undefined}
+          data-hud-expanded={isActive ? 'true' : 'false'}
+          style={
+            lockedHeight !== null
+              ? { minHeight: `${lockedHeight}px` }
+              : undefined
+          }
+          className={`hud-focus-card ${dirClass} ${
+            isActive ? 'hud-focus-card--active' : ''
+          } pointer-events-auto relative flex min-h-full shrink-0 flex-col ${className}`}
+        >
+          {/* Specular Champagne Border Light-Sheen Follow Layer */}
+          <div
+            aria-hidden="true"
+            className="hud-focus-card__border-sheen pointer-events-none absolute inset-0 rounded-[inherit]"
+          />
+          <div
+            aria-hidden="true"
+            className="hud-focus-card__surface-sheen pointer-events-none absolute inset-0 rounded-[inherit]"
+          />
 
-        <div className="relative z-10">{children}</div>
+          <div className="relative z-10 flex flex-1 flex-col">{children}</div>
+        </div>
       </div>
-    </div>
+    </HudCardExpandedContext.Provider>
   );
 }

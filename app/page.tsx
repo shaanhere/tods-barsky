@@ -46,6 +46,8 @@ export default function HomePage() {
     useState<SpecialtyId>('full-mouth');
   const [isCaseLabFocused, setIsCaseLabFocused] = useState(false);
   const [pure3dMode, setPure3dMode] = useState(false);
+  const [is3dZoomed, setIs3dZoomed] = useState(false);
+  const [zoneRequestTick, setZoneRequestTick] = useState(0);
   const [preselectedInterest, setPreselectedInterest] = useState<string | null>(
     null
   );
@@ -57,10 +59,28 @@ export default function HomePage() {
 
   const lenisRef = useRef<Lenis | null>(null);
   const mainRef = useRef<HTMLDivElement | null>(null);
+  const programmaticScrollUntilRef = useRef<number>(0);
+
+  // Escape unzooms first, then exits Pure 3D Tour
+  useEffect(() => {
+    if (!pure3dMode && !is3dZoomed) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !activeYoutubeId && !videoDrawerOpen) {
+        if (is3dZoomed) {
+          setIs3dZoomed(false);
+        } else if (pure3dMode) {
+          setPure3dMode(false);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pure3dMode, is3dZoomed, activeYoutubeId, videoDrawerOpen]);
 
   useEffect(() => {
     gsap.registerPlugin(ScrollTrigger);
 
+    // Keep Lenis smooth scrolling active in BOTH normal and Pure 3D Tour modes!
     const lenis = new Lenis({
       duration: 1.15,
       smoothWheel: true,
@@ -69,6 +89,9 @@ export default function HomePage() {
 
     lenis.on('scroll', () => {
       ScrollTrigger.update();
+      const now =
+        typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (now < programmaticScrollUntilRef.current) return;
       setActiveZoneOverride((prev) => (prev !== null ? null : prev));
       setActiveHotspotId((prev) => (prev !== null ? null : prev));
     });
@@ -112,7 +135,8 @@ export default function HomePage() {
     const el = document.getElementById(sectionId);
     if (!el) return;
     if (lenisRef.current) {
-      lenisRef.current.scrollTo(el, { offset: -72 });
+      // Sections carry scroll-mt-20 (80px), which Lenis natively applies
+      lenisRef.current.scrollTo(el, { offset: 0 });
     } else {
       el.scrollIntoView({ behavior: 'smooth' });
     }
@@ -120,8 +144,42 @@ export default function HomePage() {
 
   const handleDockSelectZone = (zone: CameraZoneId) => {
     setActiveHotspotId(null);
+    setIs3dZoomed(false);
     setActiveZoneOverride(zone);
+    setZoneRequestTick((t) => t + 1);
+
+    // Sync scroll position smoothly with the selected room so subsequent scrolling continues seamlessly!
+    const zoneSectionMap: Record<CameraZoneId, string> = {
+      reception: 'hero',
+      suite: 'case-lab',
+      lab: 'doctors-team',
+      consultation: 'consultation',
+    };
+    const el = document.getElementById(zoneSectionMap[zone]);
+    if (el && lenisRef.current) {
+      const now =
+        typeof performance !== 'undefined' ? performance.now() : Date.now();
+      programmaticScrollUntilRef.current = now + 1350;
+      lenisRef.current.scrollTo(el, { offset: 0 });
+    }
   };
+
+  const handleTogglePure3d = () => {
+    setIs3dZoomed(false);
+    setPure3dMode((prev) => !prev);
+  };
+
+  const displayedActiveZone: CameraZoneId | null =
+    activeZoneOverride ??
+    (pure3dMode
+      ? scrollProgress < 0.18
+        ? 'reception'
+        : scrollProgress < 0.42
+        ? 'suite'
+        : scrollProgress < 0.66
+        ? 'lab'
+        : 'consultation'
+      : null);
 
   const handleSelectSpecialtyForConsult = (interestLabel: string) => {
     setPreselectedInterest(interestLabel);
@@ -143,9 +201,12 @@ export default function HomePage() {
           lang={lang}
           scrollProgress={scrollProgress}
           activeZoneOverride={activeZoneOverride}
+          zoneRequestTick={zoneRequestTick}
           activeSpecialty={activeSpecialty}
           isCaseLabFocused={isCaseLabFocused}
           pure3dMode={pure3dMode}
+          isZoomed={is3dZoomed}
+          onZoomChange={setIs3dZoomed}
           activeHotspotId={activeHotspotId}
           onSelectHotspot={setActiveHotspotId}
           onOpenVideo={setActiveYoutubeId}
@@ -161,89 +222,97 @@ export default function HomePage() {
         onOpenVideoDrawer={() => setVideoDrawerOpen(true)}
       />
 
-      {/* Pointer-Events-None Overlay Container — Only Compact 35% HUD Cards Capture Clicks */}
+      {/* Pointer-Events-None Overlay Container — Fully Inert & Invisible During Pure 3D Tour */}
       <main
-        className={`pointer-events-none relative z-10 transition-opacity duration-500 ${
-          pure3dMode ? 'select-none opacity-0' : 'opacity-100'
+        aria-hidden={pure3dMode}
+        className={`pointer-events-none relative z-10 transition-[opacity,visibility] duration-300 ${
+          pure3dMode
+            ? 'invisible select-none opacity-0 [&_*]:!pointer-events-none'
+            : 'visible opacity-100'
         }`}
       >
         {/* ZONE 1: HERO (Left 35% Compact Rail — Right 65% Open 3D Reception & CBS Screen) */}
         <section
           id="hero"
-          className="pointer-events-none mx-auto flex min-h-[88vh] w-full max-w-7xl items-center px-4 pb-28 pt-20 sm:px-6 lg:px-10"
+          className="pointer-events-none mx-auto flex min-h-[88vh] w-full max-w-7xl scroll-mt-20 items-center px-4 pb-28 pt-20 sm:px-6 lg:px-10"
         >
           <FocusHudCard
             panToward="right"
             outerClassName="w-full max-w-[410px]"
             className="rounded-3xl p-6 sm:p-7"
           >
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/35 bg-amber-200/10 px-3 py-1 text-[10px] font-semibold tracking-wide text-champagne-100 sm:text-[11px]">
-              <Star className="h-3 w-3 shrink-0 fill-champagne-400 text-champagne-400" />
-              <span>{heroCopy.eyebrow}</span>
-            </div>
+            <div>
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/35 bg-amber-200/10 px-3 py-1 text-[10px] font-semibold tracking-wide text-champagne-100 sm:text-[11px]">
+                <Star className="h-3 w-3 shrink-0 fill-champagne-400 text-champagne-400" />
+                <span>{heroCopy.eyebrow}</span>
+              </div>
 
-            {/* Subtle Clickable CBS Sunday Morning Feature + YouTube Playlist Pills */}
-            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setActiveYoutubeId('-6y7QPxJXUQ')}
-                className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/40 bg-slate-950/60 px-3 py-1 text-[11px] font-semibold text-champagne-200 transition hover:border-amber-200 hover:bg-amber-200/15 hover:text-white"
-              >
-                <Play className="h-3 w-3 fill-champagne-400 text-champagne-400" />
-                <span>{heroCopy.cbsBadge}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setVideoDrawerOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/35 bg-amber-200/10 px-3 py-1 text-[11px] font-semibold text-champagne-100 transition hover:border-amber-200 hover:bg-amber-200/20 hover:text-white"
-              >
-                <ListVideo className="h-3 w-3 text-champagne-300" />
-                <span>{heroCopy.playlistBadge}</span>
-              </button>
-            </div>
-
-            <h1 className="mt-3.5 font-serif text-3xl font-semibold leading-[1.08] tracking-tight text-white sm:text-4xl">
-              {heroCopy.headline}
-            </h1>
-
-            <p className="mt-3 text-xs leading-relaxed text-slate-100 sm:text-sm">
-              {heroCopy.subheadline}
-            </p>
-
-            <div className="mt-5 flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => scrollToSection('consultation')}
-                className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-champagne-300 via-champagne-400 to-champagne-500 px-4 py-2.5 text-xs font-semibold text-slate-950 shadow-lg transition hover:brightness-110"
-              >
-                <CalendarCheck className="h-3.5 w-3.5" />
-                <span>{heroCopy.primaryCta}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveZoneOverride('reception');
-                  setPure3dMode(true);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/35 bg-slate-950/55 px-4 py-2.5 text-xs font-semibold text-champagne-100 transition hover:border-amber-200/70"
-              >
-                <Compass className="h-3.5 w-3.5 text-champagne-400" />
-                <span>{heroCopy.secondaryCta}</span>
-              </button>
-            </div>
-
-            <div className="mt-4 flex flex-wrap gap-1.5 border-t border-white/12 pt-3.5">
-              {heroCopy.trustPills.map((pill) => (
-                <span
-                  key={pill}
-                  className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-slate-950/45 px-2.5 py-0.5 text-[10px] font-medium text-slate-200"
+              {/* Subtle Clickable CBS Sunday Morning Feature + YouTube Playlist Pills */}
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setActiveYoutubeId('-6y7QPxJXUQ')}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/40 bg-slate-950/60 px-3 py-1 text-[11px] font-semibold text-champagne-200 transition hover:border-amber-200 hover:bg-amber-200/15 hover:text-white"
                 >
-                  <CheckCircle2 className="h-3 w-3 text-champagne-400" />
-                  <span>{pill}</span>
-                </span>
-              ))}
+                  <Play className="h-3 w-3 fill-champagne-400 text-champagne-400" />
+                  <span>{heroCopy.cbsBadge}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setVideoDrawerOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/35 bg-amber-200/10 px-3 py-1 text-[11px] font-semibold text-champagne-100 transition hover:border-amber-200 hover:bg-amber-200/20 hover:text-white"
+                >
+                  <ListVideo className="h-3 w-3 text-champagne-300" />
+                  <span>{heroCopy.playlistBadge}</span>
+                </button>
+              </div>
+
+              <h1 className="mt-3.5 font-serif text-3xl font-semibold leading-[1.08] tracking-tight text-white sm:text-4xl">
+                {heroCopy.headline}
+              </h1>
+
+              <p className="hud-read-18 mt-3 text-xs leading-relaxed text-slate-100 sm:text-sm">
+                {heroCopy.subheadline}
+              </p>
+            </div>
+
+            <div className="mt-auto pt-5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => scrollToSection('consultation')}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-champagne-300 via-champagne-400 to-champagne-500 px-4 py-2.5 text-xs font-semibold text-slate-950 shadow-lg transition hover:brightness-110"
+                >
+                  <CalendarCheck className="h-3.5 w-3.5" />
+                  <span>{heroCopy.primaryCta}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveHotspotId(null);
+                    setIs3dZoomed(false);
+                    setPure3dMode(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/35 bg-slate-950/55 px-4 py-2.5 text-xs font-semibold text-champagne-100 transition hover:border-amber-200/70"
+                >
+                  <Compass className="h-3.5 w-3.5 text-champagne-400" />
+                  <span>{heroCopy.secondaryCta}</span>
+                </button>
+              </div>
+
+              <div className="mt-4 flex flex-wrap gap-1.5 border-t border-white/12 pt-3.5">
+                {heroCopy.trustPills.map((pill) => (
+                  <span
+                    key={pill}
+                    className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-slate-950/45 px-2.5 py-0.5 text-[10px] font-medium text-slate-200"
+                  >
+                    <CheckCircle2 className="h-3 w-3 text-champagne-400" />
+                    <span>{pill}</span>
+                  </span>
+                ))}
+              </div>
             </div>
           </FocusHudCard>
         </section>
@@ -279,7 +348,7 @@ export default function HomePage() {
         <div className="pointer-events-none min-h-[46vh]" aria-hidden="true" />
 
         {/* ZONE 4: EVALUATION ACCORDION & VERIFIED STORIES */}
-        <section className="pointer-events-none relative mx-auto w-full max-w-7xl space-y-4 px-4 pb-28 sm:px-6 lg:px-10">
+        <section className="pointer-events-none relative mx-auto w-full max-w-7xl scroll-mt-20 space-y-4 px-4 pb-28 pt-4 sm:px-6 lg:px-10">
           <TransparencySection lang={lang} />
           <PatientStoriesCarousel lang={lang} pure3dMode={pure3dMode} />
         </section>
@@ -339,10 +408,12 @@ export default function HomePage() {
       {/* Sleek Compact Bottom Room-Jump & Pure 3D Tour Dock */}
       <TourDock
         lang={lang}
-        activeZone={activeZoneOverride}
+        activeZone={displayedActiveZone}
         pure3dMode={pure3dMode}
+        isZoomed={is3dZoomed}
         onSelectZone={handleDockSelectZone}
-        onTogglePure3d={() => setPure3dMode((v) => !v)}
+        onTogglePure3d={handleTogglePure3d}
+        onResetZoom={() => setIs3dZoomed(false)}
       />
 
       {/* Lazy-Mounted YouTube Video Lightbox Modal & Slide-Over Video Q&A Library */}

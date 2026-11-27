@@ -5,14 +5,12 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import {
   Environment,
   Lightformer,
-  OrbitControls,
   RoundedBox,
   ContactShadows,
   Float,
   Html,
 } from '@react-three/drei';
 import * as THREE from 'three';
-import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import {
   ARCHITECTURAL_HOTSPOTS,
   SPECIALTY_CASES,
@@ -25,9 +23,12 @@ export interface ClinicScene3DProps {
   lang: Lang;
   scrollProgress: number;
   activeZoneOverride: CameraZoneId | null;
+  zoneRequestTick?: number;
   activeSpecialty: SpecialtyId;
   isCaseLabFocused: boolean;
   pure3dMode: boolean;
+  isZoomed?: boolean;
+  onZoomChange?: (zoomed: boolean) => void;
   activeHotspotId: string | null;
   onSelectHotspot: (id: string | null) => void;
   onOpenVideo: (youtubeId: string) => void;
@@ -40,9 +41,339 @@ export interface ClinicScene3DProps {
 function useClinicTextures() {
   return useMemo(() => {
     if (typeof document === 'undefined') {
-      return { walnut: null, travertine: null, art1: null, art2: null };
+      return {
+        walnut: null,
+        travertine: null,
+        receptionArt: null,
+        receptionScreen: null,
+        plaqueTex: null,
+        operatoryArts: [null, null] as (THREE.CanvasTexture | null)[],
+        consultArts: [null, null, null, null, null] as (
+          | THREE.CanvasTexture
+          | null
+        )[],
+      };
     }
 
+    const finalizeTex = (canvas: HTMLCanvasElement) => {
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      tex.needsUpdate = true;
+      return tex;
+    };
+
+    // Helper: Symmetrical anatomical molar (crown + twin roots)
+    const traceFullToothPath = (
+      ctx: CanvasRenderingContext2D,
+      cx: number,
+      cy: number,
+      s: number
+    ) => {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 0.68 * s);
+      ctx.bezierCurveTo(
+        cx - 0.22 * s,
+        cy - 0.88 * s,
+        cx - 0.68 * s,
+        cy - 0.84 * s,
+        cx - 0.72 * s,
+        cy - 0.42 * s
+      );
+      ctx.bezierCurveTo(
+        cx - 0.76 * s,
+        cy - 0.05 * s,
+        cx - 0.52 * s,
+        cy + 0.14 * s,
+        cx - 0.46 * s,
+        cy + 0.28 * s
+      );
+      ctx.bezierCurveTo(
+        cx - 0.48 * s,
+        cy + 0.56 * s,
+        cx - 0.4 * s,
+        cy + 0.86 * s,
+        cx - 0.26 * s,
+        cy + 0.92 * s
+      );
+      ctx.bezierCurveTo(
+        cx - 0.15 * s,
+        cy + 0.92 * s,
+        cx - 0.1 * s,
+        cy + 0.52 * s,
+        cx,
+        cy + 0.44 * s
+      );
+      ctx.bezierCurveTo(
+        cx + 0.1 * s,
+        cy + 0.52 * s,
+        cx + 0.15 * s,
+        cy + 0.92 * s,
+        cx + 0.26 * s,
+        cy + 0.92 * s
+      );
+      ctx.bezierCurveTo(
+        cx + 0.4 * s,
+        cy + 0.86 * s,
+        cx + 0.48 * s,
+        cy + 0.56 * s,
+        cx + 0.46 * s,
+        cy + 0.28 * s
+      );
+      ctx.bezierCurveTo(
+        cx + 0.52 * s,
+        cy + 0.14 * s,
+        cx + 0.76 * s,
+        cy - 0.05 * s,
+        cx + 0.72 * s,
+        cy - 0.42 * s
+      );
+      ctx.bezierCurveTo(
+        cx + 0.68 * s,
+        cy - 0.84 * s,
+        cx + 0.22 * s,
+        cy - 0.88 * s,
+        cx,
+        cy - 0.68 * s
+      );
+      ctx.closePath();
+    };
+
+    // Helper: Ceramic crown cap only (for implant & bridge diagrams)
+    const traceCrownCapPath = (
+      ctx: CanvasRenderingContext2D,
+      cx: number,
+      cy: number,
+      wScale: number,
+      hScale: number
+    ) => {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 0.44 * hScale);
+      ctx.bezierCurveTo(
+        cx - 0.22 * wScale,
+        cy - 0.62 * hScale,
+        cx - 0.68 * wScale,
+        cy - 0.56 * hScale,
+        cx - 0.66 * wScale,
+        cy - 0.08 * hScale
+      );
+      ctx.bezierCurveTo(
+        cx - 0.64 * wScale,
+        cy + 0.34 * hScale,
+        cx - 0.45 * wScale,
+        cy + 0.48 * hScale,
+        cx - 0.36 * wScale,
+        cy + 0.5 * hScale
+      );
+      ctx.quadraticCurveTo(cx, cy + 0.56 * hScale, cx + 0.36 * wScale, cy + 0.5 * hScale);
+      ctx.bezierCurveTo(
+        cx + 0.45 * wScale,
+        cy + 0.48 * hScale,
+        cx + 0.64 * wScale,
+        cy + 0.34 * hScale,
+        cx + 0.66 * wScale,
+        cy - 0.08 * hScale
+      );
+      ctx.bezierCurveTo(
+        cx + 0.68 * wScale,
+        cy - 0.56 * hScale,
+        cx + 0.22 * wScale,
+        cy - 0.62 * hScale,
+        cx,
+        cy - 0.44 * hScale
+      );
+      ctx.closePath();
+    };
+
+    // Helper: Gallery frame mat + double gold border + header/footer captions
+    const drawGalleryPlate = (
+      ctx: CanvasRenderingContext2D,
+      w: number,
+      h: number,
+      bgTop: string,
+      bgBot: string,
+      topTag: string,
+      bottomTitle: string
+    ) => {
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, bgTop);
+      grad.addColorStop(1, bgBot);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle ivory museum mat border
+      const pad = Math.round(Math.min(w, h) * 0.055);
+      ctx.strokeStyle = 'rgba(212, 180, 117, 0.72)';
+      ctx.lineWidth = Math.max(2, Math.round(w * 0.006));
+      ctx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
+
+      ctx.strokeStyle = 'rgba(253, 230, 138, 0.25)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(pad + 7, pad + 7, w - (pad + 7) * 2, h - (pad + 7) * 2);
+
+      ctx.fillStyle = '#e7cf9b';
+      ctx.font = `600 ${Math.max(11, Math.round(w * 0.032))}px Inter, Arial, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(topTag, w / 2, pad + Math.max(22, Math.round(h * 0.065)));
+
+      ctx.fillStyle = '#f8f3e6';
+      ctx.font = `600 ${Math.max(13, Math.round(w * 0.042))}px Georgia, serif`;
+      ctx.fillText(bottomTitle, w / 2, h - pad - Math.max(14, Math.round(h * 0.035)));
+    };
+
+    // Helper: Threaded titanium implant + gold abutment + crown assembly
+    const drawExplodedImplant = (
+      ctx: CanvasRenderingContext2D,
+      cx: number,
+      cy: number,
+      scale: number
+    ) => {
+      // Subtle radial glow behind tooth
+      const glow = ctx.createRadialGradient(cx, cy, scale * 0.08, cx, cy, scale * 0.95);
+      glow.addColorStop(0, 'rgba(212, 180, 117, 0.24)');
+      glow.addColorStop(1, 'rgba(212, 180, 117, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, scale * 0.95, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Crown at top
+      const crownGrad = ctx.createLinearGradient(
+        cx - scale * 0.4,
+        cy - scale * 0.85,
+        cx + scale * 0.4,
+        cy - scale * 0.15
+      );
+      crownGrad.addColorStop(0, '#ffffff');
+      crownGrad.addColorStop(0.7, '#f5efe2');
+      crownGrad.addColorStop(1, '#dfd4be');
+      traceCrownCapPath(ctx, cx, cy - scale * 0.52, scale * 0.56, scale * 0.46);
+      ctx.fillStyle = crownGrad;
+      ctx.fill();
+      ctx.strokeStyle = '#d4b475';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Gold custom abutment in middle
+      const abutGrad = ctx.createLinearGradient(
+        cx - scale * 0.2,
+        cy,
+        cx + scale * 0.2,
+        cy
+      );
+      abutGrad.addColorStop(0, '#a88238');
+      abutGrad.addColorStop(0.5, '#f6df9d');
+      abutGrad.addColorStop(1, '#9d762f');
+      ctx.fillStyle = abutGrad;
+      ctx.beginPath();
+      ctx.moveTo(cx - scale * 0.12, cy - scale * 0.18);
+      ctx.lineTo(cx + scale * 0.12, cy - scale * 0.18);
+      ctx.lineTo(cx + scale * 0.21, cy + scale * 0.04);
+      ctx.lineTo(cx + scale * 0.14, cy + scale * 0.16);
+      ctx.lineTo(cx - scale * 0.14, cy + scale * 0.16);
+      ctx.lineTo(cx - scale * 0.21, cy + scale * 0.04);
+      ctx.closePath();
+      ctx.fill();
+
+      // Threaded titanium implant fixture at bottom
+      const impGrad = ctx.createLinearGradient(
+        cx - scale * 0.18,
+        cy,
+        cx + scale * 0.18,
+        cy
+      );
+      impGrad.addColorStop(0, '#6d7a88');
+      impGrad.addColorStop(0.48, '#e2e8f0');
+      impGrad.addColorStop(1, '#5b6775');
+      ctx.fillStyle = impGrad;
+      ctx.beginPath();
+      ctx.moveTo(cx - scale * 0.16, cy + scale * 0.24);
+      ctx.lineTo(cx + scale * 0.16, cy + scale * 0.24);
+      ctx.lineTo(cx + scale * 0.1, cy + scale * 0.84);
+      ctx.quadraticCurveTo(cx, cy + scale * 0.9, cx - scale * 0.1, cy + scale * 0.84);
+      ctx.closePath();
+      ctx.fill();
+
+      // Crisp horizontal titanium screw threads
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2.2;
+      for (let t = 0; t < 6; t++) {
+        const ty = cy + scale * (0.31 + t * 0.085);
+        const halfW = scale * (0.175 - t * 0.01);
+        ctx.beginPath();
+        ctx.moveTo(cx - halfW, ty);
+        ctx.lineTo(cx + halfW, ty + scale * 0.018);
+        ctx.stroke();
+      }
+    };
+
+    // Helper: Anterior 8-tooth Golden-Ratio Smile Arc
+    const drawSmileArcBlueprint = (
+      ctx: CanvasRenderingContext2D,
+      cx: number,
+      cy: number,
+      wSpan: number,
+      hSpan: number
+    ) => {
+      // Blueprint grid & midline
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.22)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - hSpan * 0.68);
+      ctx.lineTo(cx, cy + hSpan * 0.68);
+      ctx.moveTo(cx - wSpan * 0.56, cy);
+      ctx.lineTo(cx + wSpan * 0.56, cy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 8 sculpted anterior maxillary teeth (Golden Ratio widths)
+      const relWidths = [0.085, 0.105, 0.125, 0.16, 0.16, 0.125, 0.105, 0.085];
+      const relHeights = [0.52, 0.64, 0.72, 0.82, 0.82, 0.72, 0.64, 0.52];
+      const archLift = [0.16, 0.09, 0.04, 0.0, 0.0, 0.04, 0.09, 0.16];
+      const totalRel = relWidths.reduce((a, b) => a + b, 0);
+      let cursorX = cx - wSpan * 0.46;
+      const usableW = wSpan * 0.92;
+
+      for (let i = 0; i < 8; i++) {
+        const tw = (relWidths[i] / totalRel) * usableW;
+        const th = hSpan * relHeights[i];
+        const tx = cursorX + tw * 0.5;
+        const ty = cy - th * 0.46 + archLift[i] * hSpan * 0.35;
+
+        const tGrad = ctx.createLinearGradient(tx, ty - th * 0.4, tx, ty + th * 0.5);
+        tGrad.addColorStop(0, '#f3ead8');
+        tGrad.addColorStop(0.45, '#ffffff');
+        tGrad.addColorStop(1, '#ebe2cf');
+
+        ctx.fillStyle = tGrad;
+        ctx.strokeStyle = '#d4b475';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        const rTop = tw * 0.36;
+        const rBot = tw * 0.28;
+        ctx.roundRect(tx - tw * 0.46, ty - th * 0.42, tw * 0.92, th * 0.88, [
+          rTop,
+          rTop,
+          rBot,
+          rBot,
+        ]);
+        ctx.fill();
+        ctx.stroke();
+
+        cursorX += tw;
+      }
+
+      // Golden parabolic smile curve underneath incisal edges
+      ctx.strokeStyle = '#eab308';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(cx - wSpan * 0.5, cy - hSpan * 0.08);
+      ctx.quadraticCurveTo(cx, cy + hSpan * 0.46, cx + wSpan * 0.5, cy - hSpan * 0.08);
+      ctx.stroke();
+    };
+
+    /* 1. Walnut & Travertine Architectural Base Textures */
     const wCanvas = document.createElement('canvas');
     wCanvas.width = 512;
     wCanvas.height = 512;
@@ -67,11 +398,10 @@ function useClinicTextures() {
       wCtx.fillStyle = 'rgba(24, 14, 8, 0.55)';
       wCtx.fillRect(x, jointY, plankW, 2);
     }
-    const walnut = new THREE.CanvasTexture(wCanvas);
+    const walnut = finalizeTex(wCanvas);
     walnut.wrapS = THREE.RepeatWrapping;
     walnut.wrapT = THREE.RepeatWrapping;
     walnut.repeat.set(5, 14);
-    walnut.colorSpace = THREE.SRGBColorSpace;
 
     const tCanvas = document.createElement('canvas');
     tCanvas.width = 256;
@@ -84,38 +414,295 @@ function useClinicTextures() {
         i % 2 === 0 ? 'rgba(222, 211, 193, 0.28)' : 'rgba(255, 252, 246, 0.3)';
       tCtx.fillRect(0, (i * 19) % 256, 256, 2 + (i % 4));
     }
-    const travertine = new THREE.CanvasTexture(tCanvas);
+    const travertine = finalizeTex(tCanvas);
     travertine.wrapS = THREE.RepeatWrapping;
     travertine.wrapT = THREE.RepeatWrapping;
     travertine.repeat.set(3, 2);
-    travertine.colorSpace = THREE.SRGBColorSpace;
 
-    const makeArt = (palette: [string, string, string, string]) => {
-      const aCanvas = document.createElement('canvas');
-      aCanvas.width = 256;
-      aCanvas.height = 320;
-      const ctx = aCanvas.getContext('2d')!;
-      const grad = ctx.createLinearGradient(0, 0, 256, 320);
-      grad.addColorStop(0, palette[0]);
-      grad.addColorStop(0.55, palette[1]);
-      grad.addColorStop(1, palette[2]);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 256, 320);
+    /* 2. Reception Left Wall Large Gold Frame — Anatomical Tooth & Golden Ratio Art */
+    const recArtCanvas = document.createElement('canvas');
+    recArtCanvas.width = 512;
+    recArtCanvas.height = 640;
+    const raCtx = recArtCanvas.getContext('2d')!;
+    drawGalleryPlate(
+      raCtx,
+      512,
+      640,
+      '#102238',
+      '#091322',
+      'SUITE 116 · PROSTHODONTICS',
+      'Architecture of a Smile'
+    );
+    // Golden geometric compass circles behind sculpted molar
+    raCtx.strokeStyle = 'rgba(212, 180, 117, 0.35)';
+    raCtx.lineWidth = 2;
+    raCtx.beginPath();
+    raCtx.arc(256, 315, 168, 0, Math.PI * 2);
+    raCtx.stroke();
+    raCtx.beginPath();
+    raCtx.arc(256, 315, 132, 0, Math.PI * 2);
+    raCtx.stroke();
+    traceFullToothPath(raCtx, 256, 318, 148);
+    const toothGrad = raCtx.createLinearGradient(160, 190, 350, 450);
+    toothGrad.addColorStop(0, '#ffffff');
+    toothGrad.addColorStop(0.65, '#f6efe0');
+    toothGrad.addColorStop(1, '#d8c7a6');
+    raCtx.fillStyle = toothGrad;
+    raCtx.fill();
+    raCtx.strokeStyle = '#e5c687';
+    raCtx.lineWidth = 3.5;
+    raCtx.stroke();
+    const receptionArt = finalizeTex(recArtCanvas);
 
-      ctx.fillStyle = palette[3];
-      for (let b = 0; b < 14; b++) {
-        ctx.globalAlpha = 0.22 + (b % 3) * 0.12;
-        ctx.fillRect(22 + b * 15, 35 + ((b * 29) % 160), 10, 95);
+    /* 3. Reception Navy Wall Widescreen Broadcast & Dental Showcase Frame */
+    const screenCanvas = document.createElement('canvas');
+    screenCanvas.width = 1024;
+    screenCanvas.height = 400;
+    const scCtx = screenCanvas.getContext('2d')!;
+    const scGrad = scCtx.createLinearGradient(0, 0, 1024, 400);
+    scGrad.addColorStop(0, '#0b192c');
+    scGrad.addColorStop(0.55, '#132a46');
+    scGrad.addColorStop(1, '#0d1e34');
+    scCtx.fillStyle = scGrad;
+    scCtx.fillRect(0, 0, 1024, 400);
+    scCtx.strokeStyle = 'rgba(212, 180, 117, 0.55)';
+    scCtx.lineWidth = 3;
+    scCtx.strokeRect(16, 16, 992, 368);
+
+    // Left text block
+    scCtx.fillStyle = '#e5c687';
+    scCtx.font = '600 18px Inter, Arial, sans-serif';
+    scCtx.textAlign = 'left';
+    scCtx.fillText('FEATURED BROADCAST · SUITE 116 SOUTH MIAMI', 54, 88);
+    scCtx.fillStyle = '#ffffff';
+    scCtx.font = '600 42px Georgia, serif';
+    scCtx.fillText('Todd B. Barsky, DDS, FACP', 54, 148);
+    scCtx.fillStyle = '#cbd5e1';
+    scCtx.font = '500 21px Inter, Arial, sans-serif';
+    scCtx.fillText('Board-Certified Prosthodontics · Implants & Porcelain Esthetics', 54, 192);
+
+    // Smile arc & exploded implant showcase on right side of screen
+    drawSmileArcBlueprint(scCtx, 310, 292, 410, 115);
+    drawExplodedImplant(scCtx, 815, 202, 148);
+    const receptionScreen = finalizeTex(screenCanvas);
+
+    /* 4. Reception Gold Specialist Plaque */
+    const plqCanvas = document.createElement('canvas');
+    plqCanvas.width = 512;
+    plqCanvas.height = 340;
+    const pqCtx = plqCanvas.getContext('2d')!;
+    const pqGrad = pqCtx.createLinearGradient(0, 0, 512, 340);
+    pqGrad.addColorStop(0, '#e3c788');
+    pqGrad.addColorStop(0.5, '#c7a25c');
+    pqGrad.addColorStop(1, '#9e7a36');
+    pqCtx.fillStyle = pqGrad;
+    pqCtx.fillRect(0, 0, 512, 340);
+    pqCtx.strokeStyle = '#1e293b';
+    pqCtx.lineWidth = 5;
+    pqCtx.strokeRect(18, 18, 476, 304);
+    traceFullToothPath(pqCtx, 256, 108, 48);
+    pqCtx.fillStyle = '#17253b';
+    pqCtx.fill();
+    pqCtx.fillStyle = '#0f172a';
+    pqCtx.textAlign = 'center';
+    pqCtx.font = '700 30px Georgia, serif';
+    pqCtx.fillText('TODD BARSKY, DDS, FACP', 256, 218);
+    pqCtx.font = '600 18px Inter, Arial, sans-serif';
+    pqCtx.fillText('SUITE 116 · PROSTHODONTICS', 256, 258);
+    const plaqueTex = finalizeTex(plqCanvas);
+
+    /* 5. Operatory Suite Right Wall — 2 Bespoke Dental Engineering Artworks */
+    const opCanvas1 = document.createElement('canvas');
+    opCanvas1.width = 512;
+    opCanvas1.height = 640;
+    const op1Ctx = opCanvas1.getContext('2d')!;
+    drawGalleryPlate(
+      op1Ctx,
+      512,
+      640,
+      '#111f33',
+      '#091220',
+      'PROSTHODONTIC ENGINEERING',
+      'Crown · Abutment · Implant'
+    );
+    drawExplodedImplant(op1Ctx, 256, 325, 190);
+
+    const opCanvas2 = document.createElement('canvas');
+    opCanvas2.width = 512;
+    opCanvas2.height = 640;
+    const op2Ctx = opCanvas2.getContext('2d')!;
+    drawGalleryPlate(
+      op2Ctx,
+      512,
+      640,
+      '#13273d',
+      '#0b1726',
+      'GOLDEN PROPORTION · 1.618',
+      'Porcelain Smile Design'
+    );
+    drawSmileArcBlueprint(op2Ctx, 256, 322, 370, 210);
+    const operatoryArts = [finalizeTex(opCanvas1), finalizeTex(opCanvas2)];
+
+    /* 6. Consultation Room Back Wall — 5 Dental & Prosthodontic Specialist Visuals */
+    // Frame 0: Anatomical Molar Enamel & Pulp Cross-Section
+    const cf0 = document.createElement('canvas');
+    cf0.width = 512;
+    cf0.height = 416;
+    const c0 = cf0.getContext('2d')!;
+    drawGalleryPlate(
+      c0,
+      512,
+      416,
+      '#12243a',
+      '#0a1524',
+      'ENAMEL & ROOT ANATOMY',
+      'Structural Diagnostics'
+    );
+    traceFullToothPath(c0, 256, 212, 112);
+    c0.fillStyle = '#fbf7ee';
+    c0.fill();
+    c0.strokeStyle = '#d4b475';
+    c0.lineWidth = 3;
+    c0.stroke();
+    // Inner dentin/pulp chamber highlight
+    traceFullToothPath(c0, 256, 224, 58);
+    c0.fillStyle = 'rgba(217, 155, 82, 0.78)';
+    c0.fill();
+
+    // Frame 1: Golden-Ratio Anterior Smile Arc Blueprint
+    const cf1 = document.createElement('canvas');
+    cf1.width = 512;
+    cf1.height = 416;
+    const c1 = cf1.getContext('2d')!;
+    drawGalleryPlate(
+      c1,
+      512,
+      416,
+      '#0f2842',
+      '#091829',
+      'ANTERIOR SMILE ARC',
+      'Esthetic Veneer Blueprint'
+    );
+    drawSmileArcBlueprint(c1, 256, 216, 365, 165);
+
+    // Frame 2: Full-Arch 14-Tooth Occlusal Dental Chart
+    const cf2 = document.createElement('canvas');
+    cf2.width = 512;
+    cf2.height = 416;
+    const c2 = cf2.getContext('2d')!;
+    drawGalleryPlate(
+      c2,
+      512,
+      416,
+      '#152234',
+      '#0b1320',
+      'MAXILLARY OCCLUSAL ARCH',
+      'Bite Force Harmony'
+    );
+    // Draw 14 teeth in a top-down U-shaped maxillary dental arch
+    for (let i = 0; i < 14; i++) {
+      const u = i / 13; // 0..1 across arch
+      const angle = Math.PI * (0.92 - u * 0.84); // horseshoe arc
+      const rx = 126;
+      const ry = 108;
+      const tx = 256 - Math.cos(angle) * rx;
+      const ty = 268 - Math.sin(angle) * ry;
+      const isMolar = i <= 2 || i >= 11;
+      const rad = isMolar ? 18 : i <= 4 || i >= 9 ? 14 : 12;
+      c2.fillStyle = '#faf5e8';
+      c2.strokeStyle = '#d4b475';
+      c2.lineWidth = 2;
+      c2.beginPath();
+      c2.arc(tx, ty, rad, 0, Math.PI * 2);
+      c2.fill();
+      c2.stroke();
+      if (isMolar) {
+        c2.strokeStyle = '#94a3b8';
+        c2.lineWidth = 1.4;
+        c2.beginPath();
+        c2.moveTo(tx - 7, ty);
+        c2.lineTo(tx + 7, ty);
+        c2.moveTo(tx, ty - 7);
+        c2.lineTo(tx, ty + 7);
+        c2.stroke();
       }
-      const tex = new THREE.CanvasTexture(aCanvas);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      return tex;
+    }
+
+    // Frame 3: American Board of Prosthodontics Seal & Tooth Crest Diploma
+    const cf3 = document.createElement('canvas');
+    cf3.width = 512;
+    cf3.height = 416;
+    const c3 = cf3.getContext('2d')!;
+    c3.fillStyle = '#132438';
+    c3.fillRect(0, 0, 512, 416);
+    c3.fillStyle = '#f8f2e4';
+    c3.fillRect(34, 30, 444, 356);
+    c3.strokeStyle = '#c59f59';
+    c3.lineWidth = 4;
+    c3.strokeRect(46, 42, 420, 332);
+    c3.fillStyle = '#132438';
+    c3.textAlign = 'center';
+    c3.font = '700 18px Georgia, serif';
+    c3.fillText('AMERICAN BOARD OF PROSTHODONTICS', 256, 88);
+    c3.font = '600 14px Inter, Arial, sans-serif';
+    c3.fillStyle = '#475569';
+    c3.fillText('DIPLOMATE · TODD B. BARSKY, DDS, FACP', 256, 116);
+    // Gold Seal Medallion with White Tooth Emblem
+    c3.fillStyle = '#d4af37';
+    c3.beginPath();
+    c3.arc(256, 222, 68, 0, Math.PI * 2);
+    c3.fill();
+    c3.strokeStyle = '#132438';
+    c3.lineWidth = 3;
+    c3.stroke();
+    traceFullToothPath(c3, 256, 222, 42);
+    c3.fillStyle = '#ffffff';
+    c3.fill();
+    c3.fillStyle = '#1e293b';
+    c3.font = '600 15px Georgia, serif';
+    c3.fillText('FELLOW · AMERICAN COLLEGE OF PROSTHODONTISTS', 256, 338);
+
+    // Frame 4: Dual Titanium Implant 3-Unit Ceramic Bridge Visual
+    const cf4 = document.createElement('canvas');
+    cf4.width = 512;
+    cf4.height = 416;
+    const c4 = cf4.getContext('2d')!;
+    drawGalleryPlate(
+      c4,
+      512,
+      416,
+      '#122438',
+      '#091422',
+      'FULL-MOUTH RECONSTRUCTION',
+      'Implant-Supported Ceramic Bridge'
+    );
+    // Left & Right Implants + 3 Connected Ceramic Crowns
+    drawExplodedImplant(c4, 168, 224, 96);
+    drawExplodedImplant(c4, 344, 224, 96);
+    traceCrownCapPath(c4, 256, 174, 54, 44);
+    c4.fillStyle = '#faf5e8';
+    c4.fill();
+    c4.strokeStyle = '#d4b475';
+    c4.lineWidth = 2.2;
+    c4.stroke();
+
+    const consultArts = [
+      finalizeTex(cf0),
+      finalizeTex(cf1),
+      finalizeTex(cf2),
+      finalizeTex(cf3),
+      finalizeTex(cf4),
+    ];
+
+    return {
+      walnut,
+      travertine,
+      receptionArt,
+      receptionScreen,
+      plaqueTex,
+      operatoryArts,
+      consultArts,
     };
-
-    const art1 = makeArt(['#e9e4da', '#6e98ad', '#1d3c52', '#d4b475']);
-    const art2 = makeArt(['#f4efe6', '#9dbbc8', '#2a546d', '#c9a461']);
-
-    return { walnut, travertine, art1, art2 };
   }, []);
 }
 
@@ -127,11 +714,13 @@ function ProsthodonticHologram3D({
   activeSpecialty,
   lang,
   isCaseLabFocused,
+  pure3dMode,
   onSetDraggingItem,
 }: {
   activeSpecialty: SpecialtyId;
   lang: Lang;
   isCaseLabFocused: boolean;
+  pure3dMode: boolean;
   onSetDraggingItem: (dragging: boolean) => void;
 }) {
   const rootGroup = useRef<THREE.Group>(null);
@@ -513,7 +1102,7 @@ function ProsthodonticHologram3D({
       </group>
 
       {/* Constant Screen-Space Size Drag Hint (NO distanceFactor / NO transform) */}
-      {isCaseLabFocused && (
+      {(isCaseLabFocused || pure3dMode) && (
         <Html
           position={[0, -0.94, 0]}
           center
@@ -805,6 +1394,7 @@ function Suite116Architecture({
   lang,
   scrollProgress,
   isCaseLabFocused,
+  pure3dMode,
   activeHotspotId,
   onSelectHotspot,
   onOpenVideo,
@@ -814,12 +1404,21 @@ function Suite116Architecture({
   lang: Lang;
   scrollProgress: number;
   isCaseLabFocused: boolean;
+  pure3dMode: boolean;
   activeHotspotId: string | null;
   onSelectHotspot: (id: string | null) => void;
   onOpenVideo: (youtubeId: string) => void;
   onSetDraggingItem: (dragging: boolean) => void;
 }) {
-  const { walnut, travertine, art1, art2 } = useClinicTextures();
+  const {
+    walnut,
+    travertine,
+    receptionArt,
+    receptionScreen,
+    plaqueTex,
+    operatoryArts,
+    consultArts,
+  } = useClinicTextures();
   const isCalm = activeSpecialty === 'sedation';
 
   return (
@@ -892,7 +1491,7 @@ function Suite116Architecture({
           <meshStandardMaterial color="#182e4c" roughness={0.55} />
         </RoundedBox>
 
-        {/* White Framed Reception Screen / Window on Navy Wall with Clickable CBS Feature Cue */}
+        {/* White Framed Reception Dental Showcase Screen on Navy Wall with Clickable CBS Feature Cue */}
         <RoundedBox
           args={[1.95, 0.86, 0.28]}
           radius={0.02}
@@ -902,33 +1501,31 @@ function Suite116Architecture({
           <meshStandardMaterial color="#fbf9f5" roughness={0.3} />
         </RoundedBox>
         <mesh
-          position={[1.55, 1.58, -0.88]}
+          position={[1.55, 1.58, -0.735]}
           onClick={(e) => {
             e.stopPropagation();
             onOpenVideo('-6y7QPxJXUQ');
           }}
         >
-          <boxGeometry args={[1.76, 0.68, 0.3]} />
-          <meshPhysicalMaterial
-            color="#d8e9f8"
-            emissive="#1e3a5f"
-            emissiveIntensity={0.28}
-            roughness={0.08}
-            transmission={0.62}
-            thickness={0.25}
+          <planeGeometry args={[1.78, 0.7]} />
+          <meshStandardMaterial
+            map={receptionScreen}
+            emissive="#10233b"
+            emissiveIntensity={0.32}
+            roughness={0.22}
           />
         </mesh>
 
-        {/* Constant Screen-Space Reception Wall Screen Cue (Visible in Reception Zone) */}
-        {scrollProgress < 0.22 && (
-          <Html position={[1.55, 1.58, -0.72]} center zIndexRange={[14, 0]}>
+        {/* Constant Screen-Space Reception Wall Screen Cue (Visible in Reception Zone or Pure 3D Tour) */}
+        {(scrollProgress < 0.22 || pure3dMode) && (
+          <Html position={[1.55, 1.26, -0.71]} center zIndexRange={[14, 0]}>
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 onOpenVideo('-6y7QPxJXUQ');
               }}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-200/50 bg-slate-950/70 px-2.5 py-1 text-[10px] font-semibold tracking-wide text-champagne-100 shadow-md backdrop-blur-md transition hover:scale-105 hover:border-amber-200 hover:bg-champagne-400 hover:text-slate-950"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-200/50 bg-slate-950/75 px-2.5 py-1 text-[10px] font-semibold tracking-wide text-champagne-100 shadow-md backdrop-blur-md transition hover:scale-105 hover:border-amber-200 hover:bg-champagne-400 hover:text-slate-950"
             >
               <span>▶</span>
               <span>
@@ -940,17 +1537,23 @@ function Suite116Architecture({
           </Html>
         )}
 
-        <RoundedBox
-          args={[0.52, 0.34, 0.03]}
-          radius={0.01}
-          position={[-0.08, 1.62, -0.77]}
-        >
-          <meshStandardMaterial
-            color="#d4b475"
-            metalness={0.86}
-            roughness={0.24}
-          />
-        </RoundedBox>
+        <group position={[-0.08, 1.62, -0.77]}>
+          <RoundedBox args={[0.52, 0.34, 0.03]} radius={0.01}>
+            <meshStandardMaterial
+              color="#d4b475"
+              metalness={0.86}
+              roughness={0.24}
+            />
+          </RoundedBox>
+          <mesh position={[0, 0, 0.017]}>
+            <planeGeometry args={[0.49, 0.31]} />
+            <meshStandardMaterial
+              map={plaqueTex}
+              metalness={0.55}
+              roughness={0.3}
+            />
+          </mesh>
+        </group>
 
         <group position={[1.55, 0, 0.35]}>
           <RoundedBox
@@ -1021,7 +1624,7 @@ function Suite116Architecture({
           </mesh>
           <mesh position={[0, 0, 0.024]}>
             <planeGeometry args={[1.06, 1.36]} />
-            <meshStandardMaterial map={art1} roughness={0.45} />
+            <meshStandardMaterial map={receptionArt} roughness={0.38} />
           </mesh>
         </group>
 
@@ -1089,11 +1692,18 @@ function Suite116Architecture({
           >
             <mesh>
               <boxGeometry args={[0.66, 0.82, 0.03]} />
-              <meshStandardMaterial color="#e5e0d5" roughness={0.35} />
+              <meshStandardMaterial
+                color="#cbb07a"
+                metalness={0.7}
+                roughness={0.3}
+              />
             </mesh>
             <mesh position={[0, 0, 0.018]}>
-              <planeGeometry args={[0.54, 0.7]} />
-              <meshStandardMaterial map={art2} roughness={0.4} />
+              <planeGeometry args={[0.56, 0.72]} />
+              <meshStandardMaterial
+                map={operatoryArts[idx]}
+                roughness={0.36}
+              />
             </mesh>
           </group>
         ))}
@@ -1149,6 +1759,7 @@ function Suite116Architecture({
         activeSpecialty={activeSpecialty}
         lang={lang}
         isCaseLabFocused={isCaseLabFocused}
+        pure3dMode={pure3dMode}
         onSetDraggingItem={onSetDraggingItem}
       />
 
@@ -1163,28 +1774,46 @@ function Suite116Architecture({
           />
         </mesh>
         <group position={[-1.45, 1.55, -2.73]}>
+          {/* Architectural walnut window casing & mullions around frosted botanical garden window */}
+          <mesh position={[0, 0, -0.008]}>
+            <boxGeometry args={[2.62, 2.37, 0.03]} />
+            <meshStandardMaterial color="#3c2b1f" roughness={0.45} />
+          </mesh>
           <mesh>
             <planeGeometry args={[2.5, 2.25]} />
-            <meshBasicMaterial color="#dcebd8" />
+            <meshBasicMaterial color="#d4e7cf" />
           </mesh>
           <mesh position={[0, 0, 0.02]}>
             <planeGeometry args={[2.5, 2.25]} />
             <meshPhysicalMaterial
               color="#fffcf5"
               transparent
-              opacity={0.45}
-              roughness={0.4}
+              opacity={0.38}
+              roughness={0.35}
             />
           </mesh>
+          {/* Slim bronze window mullions */}
+          <mesh position={[-0.42, 0, 0.026]}>
+            <boxGeometry args={[0.03, 2.25, 0.018]} />
+            <meshStandardMaterial color="#4a3728" roughness={0.4} />
+          </mesh>
+          <mesh position={[0.42, 0, 0.026]}>
+            <boxGeometry args={[0.03, 2.25, 0.018]} />
+            <meshStandardMaterial color="#4a3728" roughness={0.4} />
+          </mesh>
+          <mesh position={[0, 0.25, 0.026]}>
+            <boxGeometry args={[2.5, 0.028, 0.018]} />
+            <meshStandardMaterial color="#4a3728" roughness={0.4} />
+          </mesh>
           <Float speed={1.2} rotationIntensity={0.04} floatIntensity={0.05}>
-            <group position={[-0.4, -0.3, -0.05]}>
+            <group position={[-0.4, -0.3, 0.005]}>
               <mesh position={[0, 0.2, 0]} scale={[1.4, 2.1, 0.2]}>
                 <sphereGeometry args={[0.38, 16, 16]} />
-                <meshBasicMaterial color="#6a8f6b" />
+                <meshBasicMaterial color="#5d8760" />
               </mesh>
               <mesh position={[0.75, 0.4, 0]} scale={[1.2, 1.8, 0.2]}>
                 <sphereGeometry args={[0.34, 16, 16]} />
-                <meshBasicMaterial color="#7da37e" />
+                <meshBasicMaterial color="#709b72" />
               </mesh>
             </group>
           </Float>
@@ -1199,16 +1828,19 @@ function Suite116Architecture({
         ].map(([dx, dy], idx) => (
           <group key={idx} position={[dx, dy, -2.73]}>
             <mesh>
-              <boxGeometry args={[0.5, 0.42, 0.025]} />
+              <boxGeometry args={[0.52, 0.44, 0.028]} />
               <meshStandardMaterial
                 color="#cbb07a"
-                metalness={0.72}
-                roughness={0.28}
+                metalness={0.75}
+                roughness={0.26}
               />
             </mesh>
-            <mesh position={[0, 0, 0.015]}>
-              <planeGeometry args={[0.42, 0.34]} />
-              <meshStandardMaterial color="#fbf8f0" roughness={0.5} />
+            <mesh position={[0, 0, 0.016]}>
+              <planeGeometry args={[0.45, 0.37]} />
+              <meshStandardMaterial
+                map={consultArts[idx]}
+                roughness={0.35}
+              />
             </mesh>
           </group>
         ))}
@@ -1317,28 +1949,215 @@ const ZONE_WAYPOINTS: Record<
   },
 };
 
+/* Interior-centered Pure 3D Tour waypoints for natural 360° room exploration */
+const PURE_3D_WAYPOINTS: Record<
+  CameraZoneId,
+  { pos: [number, number, number]; target: [number, number, number] }
+> = {
+  reception: {
+    pos: [-1.15, 1.56, 4.35],
+    target: [0.85, 1.34, 2.15],
+  },
+  suite: {
+    pos: [-1.35, 1.58, -1.85],
+    target: [0.65, 1.28, -4.05],
+  },
+  lab: {
+    pos: [0.95, 1.56, -2.55],
+    target: [-1.95, 1.32, -4.55],
+  },
+  consultation: {
+    pos: [1.25, 1.56, -8.35],
+    target: [-0.25, 1.28, -11.35],
+  },
+};
+
+function clampInsideSuite116(pt: THREE.Vector3, isCamera: boolean) {
+  pt.x = THREE.MathUtils.clamp(pt.x, -3.72, 3.72);
+  pt.y = THREE.MathUtils.clamp(pt.y, isCamera ? 0.72 : 0.35, isCamera ? 2.48 : 2.55);
+  pt.z = THREE.MathUtils.clamp(pt.z, -13.45, 6.15);
+
+  if (!isCamera) return;
+
+  // Keep camera smoothly clear of interior partition walls while leaving hallway openings walkable
+  // 1. Reception navy partition wall (world z ~ 1.30, x = -0.45..3.55)
+  if (pt.x > -0.52 && pt.x < 3.68 && pt.z > 0.96 && pt.z < 1.64) {
+    const distFront = 1.64 - pt.z;
+    const distBack = pt.z - 0.96;
+    const distHall = pt.x - -0.52;
+    if (distHall < distFront && distHall < distBack) {
+      pt.x = -0.52;
+    } else if (distFront <= distBack) {
+      pt.z = 1.64;
+    } else {
+      pt.z = 0.96;
+    }
+  }
+
+  // 2. Reception glass entry partition (world z ~ 1.30, x = -3.30..-2.00)
+  if (pt.x > -3.38 && pt.x < -1.94 && pt.z > 1.06 && pt.z < 1.54) {
+    pt.z = 1.54 - pt.z <= pt.z - 1.06 ? 1.54 : 1.06;
+  }
+
+  // 3. Prosthodontic suite cabinetry partition (world z ~ -6.35, x = -1.20..2.10)
+  if (pt.x > -1.32 && pt.x < 2.22 && pt.z > -6.78 && pt.z < -5.92) {
+    pt.z = -5.92 - pt.z <= pt.z - -6.78 ? -5.92 : -6.78;
+  }
+}
+
 function CameraRig({
   scrollProgress,
   activeZoneOverride,
   activeSpecialty,
   isCaseLabFocused,
   pure3dMode,
+  isZoomed = false,
+  onZoomChange,
   activeHotspotId,
   isDraggingItem,
 }: ClinicScene3DProps & {
   isDraggingItem: boolean;
 }) {
-  const { camera, size, gl } = useThree();
-  const controlsRef = useRef<OrbitControlsImpl>(null);
+  const { camera, scene, size, gl } = useThree();
   const currentPos = useRef(new THREE.Vector3(-1.45, 1.56, 5.25));
   const currentTarget = useRef(new THREE.Vector3(1.55, 1.34, 1.85));
 
   const mouseNorm = useRef({ x: 0, y: 0 });
   const isCanvasDragging = useRef(false);
   const dragStart = useRef({ x: 0, y: 0 });
+  const pointerDownPos = useRef({ x: 0, y: 0, time: 0 });
+  const lastTapRef = useRef({ x: 0, y: 0, time: 0 });
+  const lastZoomTriggerTimeRef = useRef(0);
   const dragLookOffset = useRef({ yaw: 0, pitch: 0 });
 
+  const scrollProgressRef = useRef(scrollProgress);
+  scrollProgressRef.current = scrollProgress;
+  const prevScrollRef = useRef(scrollProgress);
+
+  const zoomStateRef = useRef({
+    active: false,
+    pos: new THREE.Vector3(-1.15, 1.56, 3.5),
+    target: new THREE.Vector3(1.2, 1.4, 1.5),
+    startScroll: 0,
+  });
+
+  const raycasterRef = useRef(new THREE.Raycaster());
+  const ndcVecRef = useRef(new THREE.Vector2());
+  const lookDirVec = useRef(new THREE.Vector3());
+
   const isMobile = size.width < 768;
+
+  // Keep internal zoomStateRef synced when parent resets isZoomed (e.g. Esc or Reset Zoom pill)
+  useEffect(() => {
+    if (!isZoomed && zoomStateRef.current.active) {
+      zoomStateRef.current.active = false;
+    }
+  }, [isZoomed]);
+
+  // Smooth Catmull-Rom 3D walkthrough spline curves built per active specialty
+  const { posSpline, targetSpline } = useMemo(() => {
+    const spec =
+      SPECIALTY_CASES.find((s) => s.id === activeSpecialty) ??
+      SPECIALTY_CASES[0];
+
+    const pCurve = new THREE.CatmullRomCurve3(
+      [
+        new THREE.Vector3(...ZONE_WAYPOINTS.reception.pos),
+        new THREE.Vector3(...spec.cameraOffset.pos),
+        new THREE.Vector3(0.85, 1.58, -2.25),
+        new THREE.Vector3(1.45, 1.56, -7.85),
+        new THREE.Vector3(-0.85, 1.6, -8.55),
+        new THREE.Vector3(1.35, 1.6, -7.55),
+      ],
+      false,
+      'catmullrom',
+      0.45
+    );
+
+    const tCurve = new THREE.CatmullRomCurve3(
+      [
+        new THREE.Vector3(...ZONE_WAYPOINTS.reception.target),
+        new THREE.Vector3(...spec.cameraOffset.target),
+        new THREE.Vector3(-2.65, 1.32, -4.65),
+        new THREE.Vector3(-0.65, 1.32, -11.85),
+        new THREE.Vector3(1.45, 1.58, -13.85),
+        new THREE.Vector3(0.35, 1.42, -12.65),
+      ],
+      false,
+      'catmullrom',
+      0.45
+    );
+
+    return { posSpline: pCurve, targetSpline: tCurve };
+  }, [activeSpecialty]);
+
+  // Double-tap / Double-click raycast zoom toggle
+  const triggerDoubleTapZoom = useMemo(
+    () => (clientX: number, clientY: number) => {
+      const now =
+        typeof performance !== 'undefined' ? performance.now() : Date.now();
+      // Prevent duplicate firing from touch double-tap + native dblclick
+      if (now - lastZoomTriggerTimeRef.current < 360) return;
+      lastZoomTriggerTimeRef.current = now;
+
+      if (zoomStateRef.current.active) {
+        zoomStateRef.current.active = false;
+        onZoomChange?.(false);
+        return;
+      }
+
+      const rect = gl.domElement.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      ndcVecRef.current.set(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1
+      );
+
+      raycasterRef.current.setFromCamera(ndcVecRef.current, camera);
+      const hits = raycasterRef.current.intersectObjects(scene.children, true);
+
+      let hitPoint: THREE.Vector3 | null = null;
+      for (const h of hits) {
+        const mesh = h.object as THREE.Mesh;
+        const mat = Array.isArray(mesh.material)
+          ? mesh.material[0]
+          : mesh.material;
+        if (mat && 'opacity' in mat && mat.transparent && mat.opacity === 0) {
+          continue;
+        }
+        if (h.distance > 0.35 && h.distance < 18) {
+          hitPoint = h.point.clone();
+          break;
+        }
+      }
+
+      if (!hitPoint) {
+        hitPoint = new THREE.Vector3();
+        raycasterRef.current.ray.at(3.2, hitPoint);
+      }
+
+      clampInsideSuite116(hitPoint, false);
+
+      const zoomPos = currentPos.current.clone().lerp(hitPoint, 0.38);
+      // Keep at least 0.85m viewing distance from the surface
+      const toCam = zoomPos.clone().sub(hitPoint);
+      if (toCam.length() < 0.85 && toCam.length() > 0.001) {
+        toCam.setLength(0.85);
+        zoomPos.copy(hitPoint).add(toCam);
+      }
+      clampInsideSuite116(zoomPos, true);
+
+      zoomStateRef.current.pos.copy(zoomPos);
+      zoomStateRef.current.target.copy(hitPoint);
+      zoomStateRef.current.startScroll = scrollProgressRef.current;
+      zoomStateRef.current.active = true;
+      dragLookOffset.current.yaw = 0;
+      dragLookOffset.current.pitch = 0;
+      onZoomChange?.(true);
+    },
+    [camera, gl, onZoomChange, scene]
+  );
 
   useEffect(() => {
     const dom = gl.domElement;
@@ -1347,71 +2166,129 @@ function CameraRig({
       mouseNorm.current.x = (ev.clientX / window.innerWidth) * 2 - 1;
       mouseNorm.current.y = -(ev.clientY / window.innerHeight) * 2 + 1;
 
-      if (isCanvasDragging.current && !pure3dMode && !isDraggingItem) {
+      if (isCanvasDragging.current && !isDraggingItem) {
         const dx = ev.clientX - dragStart.current.x;
         const dy = ev.clientY - dragStart.current.y;
         dragStart.current = { x: ev.clientX, y: ev.clientY };
+
+        const maxYaw = pure3dMode ? 2.35 : 0.65;
+        const maxPitch = pure3dMode ? 0.52 : 0.35;
+        const speed = zoomStateRef.current.active ? 0.0018 : 0.0034;
+
         dragLookOffset.current.yaw = THREE.MathUtils.clamp(
-          dragLookOffset.current.yaw - dx * 0.0032,
-          -0.65,
-          0.65
+          dragLookOffset.current.yaw - dx * speed,
+          -maxYaw,
+          maxYaw
         );
         dragLookOffset.current.pitch = THREE.MathUtils.clamp(
-          dragLookOffset.current.pitch + dy * 0.0024,
-          -0.35,
-          0.35
+          dragLookOffset.current.pitch + dy * (speed * 0.75),
+          -maxPitch,
+          maxPitch
         );
       }
     };
 
     const onDown = (ev: PointerEvent) => {
-      if (pure3dMode || isDraggingItem) return;
+      if (isDraggingItem) return;
       isCanvasDragging.current = true;
       dragStart.current = { x: ev.clientX, y: ev.clientY };
+      pointerDownPos.current = {
+        x: ev.clientX,
+        y: ev.clientY,
+        time:
+          typeof performance !== 'undefined' ? performance.now() : Date.now(),
+      };
     };
 
-    const onUp = () => {
+    const onUp = (ev: PointerEvent) => {
+      const wasDragging = isCanvasDragging.current;
       isCanvasDragging.current = false;
+      if (!wasDragging || isDraggingItem) return;
+
+      // Detect touch / pen double-tap (< 320ms & < 36px drift)
+      if (ev.pointerType !== 'mouse') {
+        const now =
+          typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const moveDist = Math.hypot(
+          ev.clientX - pointerDownPos.current.x,
+          ev.clientY - pointerDownPos.current.y
+        );
+        const pressDur = now - pointerDownPos.current.time;
+
+        if (moveDist < 14 && pressDur < 300) {
+          const tapGap = now - lastTapRef.current.time;
+          const tapDist = Math.hypot(
+            ev.clientX - lastTapRef.current.x,
+            ev.clientY - lastTapRef.current.y
+          );
+          if (tapGap > 40 && tapGap < 340 && tapDist < 36) {
+            lastTapRef.current = { x: 0, y: 0, time: 0 };
+            triggerDoubleTapZoom(ev.clientX, ev.clientY);
+            return;
+          }
+          lastTapRef.current = { x: ev.clientX, y: ev.clientY, time: now };
+        }
+      }
+    };
+
+    const onDblClick = (ev: MouseEvent) => {
+      if (isDraggingItem) return;
+      triggerDoubleTapZoom(ev.clientX, ev.clientY);
     };
 
     window.addEventListener('pointermove', onMove, { passive: true });
     dom.addEventListener('pointerdown', onDown);
     window.addEventListener('pointerup', onUp);
+    dom.addEventListener('dblclick', onDblClick);
 
     return () => {
       window.removeEventListener('pointermove', onMove);
       dom.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointerup', onUp);
+      dom.removeEventListener('dblclick', onDblClick);
     };
-  }, [gl, pure3dMode, isDraggingItem]);
-
-  useEffect(() => {
-    if (pure3dMode && controlsRef.current) {
-      const zone = activeZoneOverride ?? 'reception';
-      const wp = ZONE_WAYPOINTS[zone];
-      camera.position.set(wp.pos[0], wp.pos[1], wp.pos[2]);
-      controlsRef.current.target.set(wp.target[0], wp.target[1], wp.target[2]);
-      controlsRef.current.update();
-    }
-  }, [pure3dMode, activeZoneOverride, camera]);
+  }, [gl, pure3dMode, isDraggingItem, triggerDoubleTapZoom]);
 
   useFrame((_, delta) => {
-    if (pure3dMode) {
-      controlsRef.current?.update();
-      return;
+    const p = THREE.MathUtils.clamp(scrollProgress, 0, 1);
+    const scrollDelta = Math.abs(p - prevScrollRef.current);
+    prevScrollRef.current = p;
+
+    // Automatically ease out of double-tap zoom if user resumes scrolling the tour
+    if (
+      zoomStateRef.current.active &&
+      Math.abs(p - zoomStateRef.current.startScroll) > 0.012
+    ) {
+      zoomStateRef.current.active = false;
+      onZoomChange?.(false);
     }
 
+    // In normal mode, ease drag-look back when released; in Pure 3D Mode, hold look while stationary and gently align forward while scrolling
     if (!isCanvasDragging.current) {
-      dragLookOffset.current.yaw = THREE.MathUtils.lerp(
-        dragLookOffset.current.yaw,
-        0,
-        delta * 1.8
-      );
-      dragLookOffset.current.pitch = THREE.MathUtils.lerp(
-        dragLookOffset.current.pitch,
-        0,
-        delta * 1.8
-      );
+      if (!pure3dMode) {
+        dragLookOffset.current.yaw = THREE.MathUtils.lerp(
+          dragLookOffset.current.yaw,
+          0,
+          delta * 1.8
+        );
+        dragLookOffset.current.pitch = THREE.MathUtils.lerp(
+          dragLookOffset.current.pitch,
+          0,
+          delta * 1.8
+        );
+      } else if (scrollDelta > 0.0004) {
+        const alignRate = Math.min(1, scrollDelta * 14 + delta * 1.2);
+        dragLookOffset.current.yaw = THREE.MathUtils.lerp(
+          dragLookOffset.current.yaw,
+          0,
+          alignRate
+        );
+        dragLookOffset.current.pitch = THREE.MathUtils.lerp(
+          dragLookOffset.current.pitch,
+          0,
+          alignRate
+        );
+      }
     }
 
     const desiredPos = new THREE.Vector3();
@@ -1421,93 +2298,81 @@ function CameraRig({
       ? ARCHITECTURAL_HOTSPOTS.find((h) => h.id === activeHotspotId)
       : null;
 
-    if (activeSpot) {
+    if (zoomStateRef.current.active) {
+      desiredPos.copy(zoomStateRef.current.pos);
+      desiredTarget.copy(zoomStateRef.current.target);
+    } else if (activeSpot) {
       desiredPos.set(...activeSpot.camPos);
       desiredTarget.set(...activeSpot.camTarget);
     } else if (activeZoneOverride) {
-      const wp = ZONE_WAYPOINTS[activeZoneOverride];
+      const wp = pure3dMode
+        ? PURE_3D_WAYPOINTS[activeZoneOverride]
+        : ZONE_WAYPOINTS[activeZoneOverride];
       desiredPos.set(...wp.pos);
       desiredTarget.set(...wp.target);
-    } else if (isCaseLabFocused) {
+    } else if (isCaseLabFocused && !pure3dMode) {
       const spec =
         SPECIALTY_CASES.find((s) => s.id === activeSpecialty) ??
         SPECIALTY_CASES[0];
       desiredPos.set(...spec.cameraOffset.pos);
       desiredTarget.set(...spec.cameraOffset.target);
     } else {
-      const p = THREE.MathUtils.clamp(scrollProgress, 0, 1);
-      const spec =
-        SPECIALTY_CASES.find((s) => s.id === activeSpecialty) ??
-        SPECIALTY_CASES[0];
+      // Silky Catmull-Rom spline walkthrough driven by smooth page scroll!
+      posSpline.getPointAt(p, desiredPos);
+      targetSpline.getPointAt(p, desiredTarget);
+    }
 
-      const kf0Pos = new THREE.Vector3(...ZONE_WAYPOINTS.reception.pos);
-      const kf0Tgt = new THREE.Vector3(...ZONE_WAYPOINTS.reception.target);
-
-      const kf1Pos = new THREE.Vector3(...spec.cameraOffset.pos);
-      const kf1Tgt = new THREE.Vector3(...spec.cameraOffset.target);
-
-      const kf2Pos = new THREE.Vector3(1.5, 1.56, -7.85);
-      const kf2Tgt = new THREE.Vector3(-0.75, 1.28, -11.85);
-
-      const kf3Pos = new THREE.Vector3(-1.35, 1.62, -8.35);
-      const kf3Tgt = new THREE.Vector3(0.95, 1.34, -12.1);
-
-      const kf4Pos = new THREE.Vector3(1.4, 1.64, -7.35);
-      const kf4Tgt = new THREE.Vector3(-0.85, 1.26, -11.65);
-
-      if (p < 0.26) {
-        const t = p / 0.26;
-        desiredPos.lerpVectors(kf0Pos, kf1Pos, t);
-        desiredTarget.lerpVectors(kf0Tgt, kf1Tgt, t);
-      } else if (p < 0.54) {
-        const t = (p - 0.26) / 0.28;
-        desiredPos.lerpVectors(kf1Pos, kf2Pos, t);
-        desiredTarget.lerpVectors(kf1Tgt, kf2Tgt, t);
-      } else if (p < 0.8) {
-        const t = (p - 0.54) / 0.26;
-        desiredPos.lerpVectors(kf2Pos, kf3Pos, t);
-        desiredTarget.lerpVectors(kf2Tgt, kf3Tgt, t);
+    if (!zoomStateRef.current.active) {
+      if (isMobile) {
+        desiredPos.x *= 0.45;
+        desiredPos.z += 0.55;
+        desiredTarget.x *= 0.5;
       } else {
-        const t = (p - 0.8) / 0.2;
-        desiredPos.lerpVectors(kf3Pos, kf4Pos, t);
-        desiredTarget.lerpVectors(kf3Tgt, kf4Tgt, t);
+        desiredPos.x += mouseNorm.current.x * 0.14;
+        desiredPos.y += mouseNorm.current.y * 0.08;
       }
     }
 
-    if (isMobile) {
-      desiredPos.x *= 0.35;
-      desiredPos.z += 0.65;
-      desiredTarget.x *= 0.4;
-    } else {
-      desiredPos.x += mouseNorm.current.x * 0.16;
-      desiredPos.y += mouseNorm.current.y * 0.09;
+    // Apply spherical panoramic yaw/pitch rotation to look vector (supports wide 360° look without distortion)
+    if (
+      Math.abs(dragLookOffset.current.yaw) > 0.0005 ||
+      Math.abs(dragLookOffset.current.pitch) > 0.0005
+    ) {
+      lookDirVec.current.subVectors(desiredTarget, desiredPos);
+      const horizLen = Math.max(
+        0.5,
+        Math.hypot(lookDirVec.current.x, lookDirVec.current.z)
+      );
+      const baseAngle = Math.atan2(lookDirVec.current.x, lookDirVec.current.z);
+      const newAngle = baseAngle + dragLookOffset.current.yaw;
+      lookDirVec.current.x = Math.sin(newAngle) * horizLen;
+      lookDirVec.current.z = Math.cos(newAngle) * horizLen;
+      lookDirVec.current.y += dragLookOffset.current.pitch * horizLen * 0.65;
+      desiredTarget.copy(desiredPos).add(lookDirVec.current);
     }
 
-    desiredTarget.x += dragLookOffset.current.yaw * 2.2;
-    desiredTarget.y += dragLookOffset.current.pitch * 1.6;
+    clampInsideSuite116(desiredPos, true);
 
-    const damp = 1 - Math.exp(-3.8 * delta);
+    const damp = 1 - Math.exp(-4.4 * delta);
     currentPos.current.lerp(desiredPos, damp);
     currentTarget.current.lerp(desiredTarget, damp);
+
+    // Smooth optical FOV zoom (44° tour <-> 24° double-tap detail zoom)
+    const perspCam = camera as THREE.PerspectiveCamera;
+    const targetFov = zoomStateRef.current.active ? 24 : 44;
+    if (Math.abs(perspCam.fov - targetFov) > 0.02) {
+      perspCam.fov = THREE.MathUtils.lerp(perspCam.fov, targetFov, damp);
+      perspCam.updateProjectionMatrix();
+    } else if (perspCam.fov !== targetFov) {
+      perspCam.fov = targetFov;
+      perspCam.updateProjectionMatrix();
+    }
 
     camera.position.copy(currentPos.current);
     camera.lookAt(currentTarget.current);
   });
 
-  return (
-    <OrbitControls
-      ref={controlsRef}
-      enabled={pure3dMode}
-      enableZoom={pure3dMode}
-      enablePan={pure3dMode}
-      enableDamping
-      dampingFactor={0.06}
-      minDistance={1.1}
-      maxDistance={7.5}
-      maxPolarAngle={Math.PI * 0.52}
-      minPolarAngle={Math.PI * 0.24}
-    />
-  );
+  return null;
 }
 
 export default function ClinicScene3D(props: ClinicScene3DProps) {
@@ -1515,10 +2380,11 @@ export default function ClinicScene3D(props: ClinicScene3DProps) {
   const isCalm = props.activeSpecialty === 'sedation';
 
   return (
-    <div className="pointer-events-auto fixed inset-0 z-0 h-screen w-screen">
+    <div className="pointer-events-auto fixed inset-0 z-0 h-screen w-screen touch-pan-y">
       <Canvas
         shadows
         dpr={[1, 2]}
+        style={{ touchAction: 'pan-y' }}
         camera={{ position: [-1.45, 1.56, 5.25], fov: 44, near: 0.1, far: 45 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
       >
@@ -1589,6 +2455,7 @@ export default function ClinicScene3D(props: ClinicScene3DProps) {
           lang={props.lang}
           scrollProgress={props.scrollProgress}
           isCaseLabFocused={props.isCaseLabFocused}
+          pure3dMode={props.pure3dMode}
           activeHotspotId={props.activeHotspotId}
           onSelectHotspot={props.onSelectHotspot}
           onOpenVideo={props.onOpenVideo}
