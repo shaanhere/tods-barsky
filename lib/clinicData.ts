@@ -91,6 +91,10 @@ export const CLINIC_CONSTANTS = {
   youtubeHandle: '@toddbarskyddsfacp4312',
   googleMapsUrl:
     'https://www.google.com/maps/place/Todd+Barsky+DDS,+FACP/@25.7002754,-80.2856533,17z',
+  googleWriteReviewUrl:
+    'https://search.google.com/local/writereview?placeid=ChIJ78yWyeXH2YgRaQBhU-vERSg',
+  googleAllReviewsUrl:
+    'https://search.google.com/local/reviews?placeid=ChIJ78yWyeXH2YgRaQBhU-vERSg',
   coordinates: {
     lat: 25.7002754,
     lng: -80.2856533,

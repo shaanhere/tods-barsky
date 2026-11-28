@@ -816,6 +816,16 @@ function BookingCardContent({
           </a>
         </span>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              window.dispatchEvent(new CustomEvent('open-barsky-review-modal'))
+            }
+            className="font-semibold text-champagne-200 hover:underline"
+          >
+            {lang === 'en' ? 'Write a Review' : 'Escribir Reseña'}
+          </button>
+          <span className="text-slate-600">·</span>
           <a
             href={CLINIC_CONSTANTS.youtubeVideosUrl}
             target="_blank"
