@@ -8,6 +8,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { useIsMobile } from '@/hooks/useMobile';
 
 const HudCardExpandedContext = createContext<boolean>(false);
 
@@ -37,6 +38,7 @@ export default function FocusHudCard({
   className = '',
   id,
 }: FocusHudCardProps) {
+  const isMobileCard = useIsMobile();
   const outerRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -321,6 +323,25 @@ export default function FocusHudCard({
     ? 'hud-focus-card--from-right'
     : 'hud-focus-card--from-left';
 
+  // ───── MOBILE: Completely bypass hover-zoom / lockedHeight / specular sheen ─────
+  if (isMobileCard) {
+    return (
+      <HudCardExpandedContext.Provider value={false}>
+        <div
+          id={id}
+          className="pointer-events-auto relative z-10 mx-auto mb-6 w-[92vw] max-w-full overflow-x-hidden"
+        >
+          <div
+            className={`relative flex flex-col border border-amber-200/20 bg-slate-950/88 p-4 shadow-[0_18px_48px_rgba(4,9,20,0.34)] backdrop-blur-none ${className}`}
+          >
+            <div className="relative z-10 flex flex-1 flex-col">{children}</div>
+          </div>
+        </div>
+      </HudCardExpandedContext.Provider>
+    );
+  }
+
+  // ───── DESKTOP: Full hover-zoom + specular sheen behavior (unchanged) ─────
   return (
     <HudCardExpandedContext.Provider value={isActive}>
       <div

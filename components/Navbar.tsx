@@ -44,15 +44,15 @@ export default function Navbar({
     >
       <nav
         aria-label="Primary Navigation"
-        className="flex h-14 w-full items-center justify-between border-b border-amber-200/15 bg-slate-950/55 px-4 backdrop-blur-md sm:px-6 lg:px-8"
+        className="flex h-14 w-full items-center justify-between gap-2 border-b border-amber-200/15 bg-slate-950/90 px-3 sm:px-6 md:bg-slate-950/55 md:backdrop-blur-md lg:px-8"
       >
-        {/* Slim Brand Lockup */}
+        {/* Slim Brand Lockup (single-line tightened on mobile so it never wraps into two tall lines) */}
         <button
           type="button"
           onClick={() => handleNav('hero')}
-          className="flex items-baseline gap-2.5 text-left focus:outline-none"
+          className="flex min-w-0 items-baseline gap-2.5 text-left focus:outline-none"
         >
-          <span className="font-serif text-base font-semibold tracking-[0.12em] text-champagne-100 sm:text-lg">
+          <span className="truncate whitespace-nowrap font-serif text-sm font-semibold tracking-[0.06em] text-champagne-100 sm:text-lg sm:tracking-[0.12em]">
             {CLINIC_CONSTANTS.name}
           </span>
           <span className="hidden text-[10px] font-medium uppercase tracking-[0.18em] text-champagne-300/85 2xl:inline">
@@ -123,7 +123,7 @@ export default function Navbar({
         </div>
 
         {/* Mobile Controls */}
-        <div className="flex items-center gap-2 lg:hidden">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 lg:hidden">
           <button
             type="button"
             onClick={onOpenVideoDrawer}

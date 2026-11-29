@@ -379,7 +379,7 @@ export default function DoctorsTeamSection({
       {/* Clean Real Suite 116 Photo Lightbox Gallery Modal */}
       {lightboxOpen && (
         <div
-          className="pointer-events-auto fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md"
+          className="pointer-events-auto fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/90 p-4 md:bg-slate-950/80 md:backdrop-blur-md"
           onClick={() => setLightboxOpen(false)}
           role="dialog"
           aria-modal="true"

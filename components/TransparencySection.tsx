@@ -19,7 +19,7 @@ export default function TransparencySection({
     <FocusHudCard
       panToward="right"
       outerClassName="w-full max-w-[395px]"
-      className="rounded-3xl p-5 sm:p-6"
+      className="rounded-3xl p-4 sm:p-6"
     >
       <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/30 bg-amber-200/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-champagne-200">
         <ShieldCheck className="h-3 w-3 text-champagne-400" />

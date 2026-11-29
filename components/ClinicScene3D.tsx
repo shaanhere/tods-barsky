@@ -32,13 +32,14 @@ export interface ClinicScene3DProps {
   activeHotspotId: string | null;
   onSelectHotspot: (id: string | null) => void;
   onOpenVideo: (youtubeId: string) => void;
+  isMobile?: boolean;
 }
 
 /* -------------------------------------------------------------------------- */
 /* Procedural PBR Architectural Textures (100% Local, Zero Broken URLs)       */
 /* -------------------------------------------------------------------------- */
 
-function useClinicTextures() {
+function useClinicTextures(isMobile = false) {
   return useMemo(() => {
     if (typeof document === 'undefined') {
       return {
@@ -58,9 +59,23 @@ function useClinicTextures() {
     const finalizeTex = (canvas: HTMLCanvasElement) => {
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 8;
+      tex.anisotropy = isMobile ? 2 : 8;
       tex.needsUpdate = true;
       return tex;
+    };
+
+    /** Creates an HTMLCanvasElement scaled down cleanly on mobile so max dimension <= 512px while keeping drawing coordinates untouched. */
+    const makeCanvas = (logicalW: number, logicalH: number) => {
+      const canvas = document.createElement('canvas');
+      const maxDim = Math.max(logicalW, logicalH);
+      const scale = isMobile && maxDim > 512 ? 512 / maxDim : isMobile && logicalW === 512 && logicalH === 512 ? 0.5 : 1;
+      canvas.width = Math.round(logicalW * scale);
+      canvas.height = Math.round(logicalH * scale);
+      const ctx = canvas.getContext('2d')!;
+      if (scale !== 1) {
+        ctx.scale(scale, scale);
+      }
+      return { canvas, ctx };
     };
 
     // Helper: Symmetrical anatomical molar (crown + twin roots)
@@ -374,10 +389,7 @@ function useClinicTextures() {
     };
 
     /* 1. Walnut & Travertine Architectural Base Textures */
-    const wCanvas = document.createElement('canvas');
-    wCanvas.width = 512;
-    wCanvas.height = 512;
-    const wCtx = wCanvas.getContext('2d')!;
+    const { canvas: wCanvas, ctx: wCtx } = makeCanvas(512, 512);
     wCtx.fillStyle = '#462f20';
     wCtx.fillRect(0, 0, 512, 512);
 
@@ -403,10 +415,7 @@ function useClinicTextures() {
     walnut.wrapT = THREE.RepeatWrapping;
     walnut.repeat.set(5, 14);
 
-    const tCanvas = document.createElement('canvas');
-    tCanvas.width = 256;
-    tCanvas.height = 256;
-    const tCtx = tCanvas.getContext('2d')!;
+    const { canvas: tCanvas, ctx: tCtx } = makeCanvas(256, 256);
     tCtx.fillStyle = '#f3ede2';
     tCtx.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 65; i++) {
@@ -420,10 +429,7 @@ function useClinicTextures() {
     travertine.repeat.set(3, 2);
 
     /* 2. Reception Left Wall Large Gold Frame — Anatomical Tooth & Golden Ratio Art */
-    const recArtCanvas = document.createElement('canvas');
-    recArtCanvas.width = 512;
-    recArtCanvas.height = 640;
-    const raCtx = recArtCanvas.getContext('2d')!;
+    const { canvas: recArtCanvas, ctx: raCtx } = makeCanvas(512, 640);
     drawGalleryPlate(
       raCtx,
       512,
@@ -455,10 +461,7 @@ function useClinicTextures() {
     const receptionArt = finalizeTex(recArtCanvas);
 
     /* 3. Reception Navy Wall Widescreen Broadcast & Dental Showcase Frame */
-    const screenCanvas = document.createElement('canvas');
-    screenCanvas.width = 1024;
-    screenCanvas.height = 400;
-    const scCtx = screenCanvas.getContext('2d')!;
+    const { canvas: screenCanvas, ctx: scCtx } = makeCanvas(1024, 400);
     const scGrad = scCtx.createLinearGradient(0, 0, 1024, 400);
     scGrad.addColorStop(0, '#0b192c');
     scGrad.addColorStop(0.55, '#132a46');
@@ -487,10 +490,7 @@ function useClinicTextures() {
     const receptionScreen = finalizeTex(screenCanvas);
 
     /* 4. Reception Gold Specialist Plaque */
-    const plqCanvas = document.createElement('canvas');
-    plqCanvas.width = 512;
-    plqCanvas.height = 340;
-    const pqCtx = plqCanvas.getContext('2d')!;
+    const { canvas: plqCanvas, ctx: pqCtx } = makeCanvas(512, 340);
     const pqGrad = pqCtx.createLinearGradient(0, 0, 512, 340);
     pqGrad.addColorStop(0, '#e3c788');
     pqGrad.addColorStop(0.5, '#c7a25c');
@@ -512,10 +512,7 @@ function useClinicTextures() {
     const plaqueTex = finalizeTex(plqCanvas);
 
     /* 5. Operatory Suite Right Wall — 2 Bespoke Dental Engineering Artworks */
-    const opCanvas1 = document.createElement('canvas');
-    opCanvas1.width = 512;
-    opCanvas1.height = 640;
-    const op1Ctx = opCanvas1.getContext('2d')!;
+    const { canvas: opCanvas1, ctx: op1Ctx } = makeCanvas(512, 640);
     drawGalleryPlate(
       op1Ctx,
       512,
@@ -527,10 +524,7 @@ function useClinicTextures() {
     );
     drawExplodedImplant(op1Ctx, 256, 325, 190);
 
-    const opCanvas2 = document.createElement('canvas');
-    opCanvas2.width = 512;
-    opCanvas2.height = 640;
-    const op2Ctx = opCanvas2.getContext('2d')!;
+    const { canvas: opCanvas2, ctx: op2Ctx } = makeCanvas(512, 640);
     drawGalleryPlate(
       op2Ctx,
       512,
@@ -703,7 +697,7 @@ function useClinicTextures() {
       operatoryArts,
       consultArts,
     };
-  }, []);
+  }, [isMobile]);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -715,12 +709,14 @@ function ProsthodonticHologram3D({
   lang,
   isCaseLabFocused,
   pure3dMode,
+  isMobile,
   onSetDraggingItem,
 }: {
   activeSpecialty: SpecialtyId;
   lang: Lang;
   isCaseLabFocused: boolean;
   pure3dMode: boolean;
+  isMobile: boolean;
   onSetDraggingItem: (dragging: boolean) => void;
 }) {
   const rootGroup = useRef<THREE.Group>(null);
@@ -950,15 +946,25 @@ function ProsthodonticHologram3D({
 
       <group rotation={[0, -0.32, 0]}>
         <RoundedBox args={[1.45, 1.72, 0.035]} radius={0.05} smoothness={4}>
-          <meshPhysicalMaterial
-            color="#d8e8f8"
-            transparent
-            opacity={hovered ? 0.3 : 0.22}
-            roughness={0.08}
-            metalness={0.1}
-            transmission={0.65}
-            thickness={0.4}
-          />
+          {isMobile ? (
+            <meshStandardMaterial
+              color="#d8e8f8"
+              transparent
+              opacity={hovered ? 0.32 : 0.22}
+              roughness={0.12}
+              metalness={0.18}
+            />
+          ) : (
+            <meshPhysicalMaterial
+              color="#d8e8f8"
+              transparent
+              opacity={hovered ? 0.3 : 0.22}
+              roughness={0.08}
+              metalness={0.1}
+              transmission={0.65}
+              thickness={0.4}
+            />
+          )}
         </RoundedBox>
         <mesh position={[0, 0.85, 0.02]}>
           <boxGeometry args={[1.38, 0.018, 0.02]} />
@@ -1002,16 +1008,24 @@ function ProsthodonticHologram3D({
       <group ref={rootGroup}>
         <group ref={crownRef} position={[0, 0.24, 0]}>
           <mesh geometry={crownGeo} castShadow>
-            <meshPhysicalMaterial
-              color="#fcf9f2"
-              roughness={0.13}
-              metalness={0.02}
-              transmission={0.34}
-              thickness={1.1}
-              ior={1.52}
-              clearcoat={1}
-              clearcoatRoughness={0.08}
-            />
+            {isMobile ? (
+              <meshStandardMaterial
+                color="#fcf9f2"
+                roughness={0.14}
+                metalness={0.05}
+              />
+            ) : (
+              <meshPhysicalMaterial
+                color="#fcf9f2"
+                roughness={0.13}
+                metalness={0.02}
+                transmission={0.34}
+                thickness={1.1}
+                ior={1.52}
+                clearcoat={1}
+                clearcoatRoughness={0.08}
+              />
+            )}
           </mesh>
           {[
             [0.11, 0.28, 0.1],
@@ -1021,14 +1035,22 @@ function ProsthodonticHologram3D({
           ].map(([cx, cy, cz], idx) => (
             <mesh key={idx} position={[cx, cy, cz]} scale={[1, 0.72, 1]}>
               <sphereGeometry args={[0.135, 24, 24]} />
-              <meshPhysicalMaterial
-                color="#fdfbf6"
-                roughness={0.12}
-                transmission={0.32}
-                thickness={0.9}
-                clearcoat={1}
-                clearcoatRoughness={0.08}
-              />
+              {isMobile ? (
+                <meshStandardMaterial
+                  color="#fdfbf6"
+                  roughness={0.14}
+                  metalness={0.05}
+                />
+              ) : (
+                <meshPhysicalMaterial
+                  color="#fdfbf6"
+                  roughness={0.12}
+                  transmission={0.32}
+                  thickness={0.9}
+                  clearcoat={1}
+                  clearcoatRoughness={0.08}
+                />
+              )}
             </mesh>
           ))}
 
@@ -1038,15 +1060,25 @@ function ProsthodonticHologram3D({
             position={[0, 0.04, 0.02]}
             scale={0.001}
           >
-            <meshPhysicalMaterial
-              color="#fffdf9"
-              emissive="#f5eedc"
-              emissiveIntensity={0.24}
-              roughness={0.06}
-              transmission={0.48}
-              thickness={0.5}
-              clearcoat={1}
-            />
+            {isMobile ? (
+              <meshStandardMaterial
+                color="#fffdf9"
+                emissive="#f5eedc"
+                emissiveIntensity={0.24}
+                roughness={0.1}
+                metalness={0.06}
+              />
+            ) : (
+              <meshPhysicalMaterial
+                color="#fffdf9"
+                emissive="#f5eedc"
+                emissiveIntensity={0.24}
+                roughness={0.06}
+                transmission={0.48}
+                thickness={0.5}
+                clearcoat={1}
+              />
+            )}
           </mesh>
 
           <mesh
@@ -1055,16 +1087,26 @@ function ProsthodonticHologram3D({
             position={[0, 0.02, 0]}
             scale={0.001}
           >
-            <meshPhysicalMaterial
-              color="#d1fae5"
-              transparent
-              opacity={0.45}
-              roughness={0.05}
-              transmission={0.86}
-              thickness={0.35}
-              ior={1.48}
-              clearcoat={1}
-            />
+            {isMobile ? (
+              <meshStandardMaterial
+                color="#d1fae5"
+                transparent
+                opacity={0.45}
+                roughness={0.08}
+                metalness={0.1}
+              />
+            ) : (
+              <meshPhysicalMaterial
+                color="#d1fae5"
+                transparent
+                opacity={0.45}
+                roughness={0.05}
+                transmission={0.86}
+                thickness={0.35}
+                ior={1.48}
+                clearcoat={1}
+              />
+            )}
           </mesh>
         </group>
 
@@ -1109,7 +1151,7 @@ function ProsthodonticHologram3D({
           zIndexRange={[12, 0]}
           style={{ pointerEvents: 'none' }}
         >
-          <div className="whitespace-nowrap rounded-full border border-amber-200/30 bg-slate-950/65 px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-champagne-100 backdrop-blur-md">
+          <div className="whitespace-nowrap rounded-full border border-amber-200/30 bg-slate-950/90 px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-champagne-100 md:bg-slate-950/65 md:backdrop-blur-md">
             {lang === 'en'
               ? '↻ Drag 3D Implant to Inspect'
               : '↻ Arrastre el Implante 3D'}
@@ -1162,7 +1204,7 @@ function ArchitecturalHotspots({
               className={`hotspot-ring relative flex h-6 w-6 items-center justify-center rounded-full border transition-transform ${
                 isOpen
                   ? 'scale-110 border-amber-200 bg-champagne-400 text-slate-950 shadow-md'
-                  : 'border-amber-200/80 bg-slate-950/70 text-champagne-200 backdrop-blur-sm hover:scale-110 hover:bg-champagne-400 hover:text-slate-950'
+                  : 'border-amber-200/80 bg-slate-950/90 text-champagne-200 md:bg-slate-950/70 md:backdrop-blur-sm hover:scale-110 hover:bg-champagne-400 hover:text-slate-950'
               }`}
             >
               <span className="h-2 w-2 rounded-full bg-current" />
@@ -1395,6 +1437,7 @@ function Suite116Architecture({
   scrollProgress,
   isCaseLabFocused,
   pure3dMode,
+  isMobile,
   activeHotspotId,
   onSelectHotspot,
   onOpenVideo,
@@ -1405,6 +1448,7 @@ function Suite116Architecture({
   scrollProgress: number;
   isCaseLabFocused: boolean;
   pure3dMode: boolean;
+  isMobile: boolean;
   activeHotspotId: string | null;
   onSelectHotspot: (id: string | null) => void;
   onOpenVideo: (youtubeId: string) => void;
@@ -1418,7 +1462,7 @@ function Suite116Architecture({
     plaqueTex,
     operatoryArts,
     consultArts,
-  } = useClinicTextures();
+  } = useClinicTextures(isMobile);
   const isCalm = activeSpecialty === 'sedation';
 
   return (
@@ -1525,7 +1569,7 @@ function Suite116Architecture({
                 e.stopPropagation();
                 onOpenVideo('-6y7QPxJXUQ');
               }}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-200/50 bg-slate-950/75 px-2.5 py-1 text-[10px] font-semibold tracking-wide text-champagne-100 shadow-md backdrop-blur-md transition hover:scale-105 hover:border-amber-200 hover:bg-champagne-400 hover:text-slate-950"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-200/50 bg-slate-950/90 px-2.5 py-1 text-[10px] font-semibold tracking-wide text-champagne-100 shadow-md transition hover:scale-105 hover:border-amber-200 hover:bg-champagne-400 hover:text-slate-950 md:bg-slate-950/75 md:backdrop-blur-md"
             >
               <span>▶</span>
               <span>
@@ -1631,12 +1675,22 @@ function Suite116Architecture({
         <group position={[-2.65, 1.45, -0.9]}>
           <mesh>
             <boxGeometry args={[1.25, 2.75, 0.06]} />
-            <meshPhysicalMaterial
-              color="#eef5f9"
-              roughness={0.15}
-              transmission={0.76}
-              thickness={0.3}
-            />
+            {isMobile ? (
+              <meshStandardMaterial
+                color="#eef5f9"
+                transparent
+                opacity={0.34}
+                roughness={0.18}
+                metalness={0.12}
+              />
+            ) : (
+              <meshPhysicalMaterial
+                color="#eef5f9"
+                roughness={0.15}
+                transmission={0.76}
+                thickness={0.3}
+              />
+            )}
           </mesh>
         </group>
       </group>
@@ -1716,12 +1770,22 @@ function Suite116Architecture({
             radius={0.02}
             position={[0, 1.38, 1.15]}
           >
-            <meshPhysicalMaterial
-              color="#edf4f8"
-              roughness={0.14}
-              transmission={0.74}
-              thickness={0.25}
-            />
+            {isMobile ? (
+              <meshStandardMaterial
+                color="#edf4f8"
+                transparent
+                opacity={0.36}
+                roughness={0.18}
+                metalness={0.12}
+              />
+            ) : (
+              <meshPhysicalMaterial
+                color="#edf4f8"
+                roughness={0.14}
+                transmission={0.74}
+                thickness={0.25}
+              />
+            )}
           </RoundedBox>
           <RoundedBox
             args={[0.42, 2.1, 1.35]}
@@ -1760,6 +1824,7 @@ function Suite116Architecture({
         lang={lang}
         isCaseLabFocused={isCaseLabFocused}
         pure3dMode={pure3dMode}
+        isMobile={isMobile}
         onSetDraggingItem={onSetDraggingItem}
       />
 
@@ -2378,15 +2443,16 @@ function CameraRig({
 export default function ClinicScene3D(props: ClinicScene3DProps) {
   const [isDraggingItem, setIsDraggingItem] = useState(false);
   const isCalm = props.activeSpecialty === 'sedation';
+  const mob = props.isMobile ?? false;
 
   return (
     <div className="pointer-events-auto fixed inset-0 z-0 h-screen w-screen touch-pan-y">
       <Canvas
         shadows
-        dpr={[1, 2]}
+        dpr={mob ? 1 : [1, 2]}
         style={{ touchAction: 'pan-y' }}
         camera={{ position: [-1.45, 1.56, 5.25], fov: 44, near: 0.1, far: 45 }}
-        gl={{ antialias: true, powerPreference: 'high-performance' }}
+        gl={{ antialias: !mob, powerPreference: 'high-performance' }}
       >
         <color attach="background" args={['#ede6da']} />
         <fog attach="fog" args={['#ebe3d4', 12, 27]} />
@@ -2456,6 +2522,7 @@ export default function ClinicScene3D(props: ClinicScene3DProps) {
           scrollProgress={props.scrollProgress}
           isCaseLabFocused={props.isCaseLabFocused}
           pure3dMode={props.pure3dMode}
+          isMobile={mob}
           activeHotspotId={props.activeHotspotId}
           onSelectHotspot={props.onSelectHotspot}
           onOpenVideo={props.onOpenVideo}
@@ -2468,8 +2535,9 @@ export default function ClinicScene3D(props: ClinicScene3DProps) {
           scale={18}
           blur={2.2}
           far={4}
-          resolution={512}
+          resolution={mob ? 256 : 512}
           color="#26170c"
+          frames={mob ? 1 : undefined}
         />
 
         <CameraRig {...props} isDraggingItem={isDraggingItem} />

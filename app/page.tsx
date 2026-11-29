@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
+import { useIsMobile } from '@/hooks/useMobile';
 import {
   Star,
   Compass,
@@ -38,6 +39,7 @@ const ClinicScene3D = dynamic(() => import('@/components/ClinicScene3D'), {
 });
 
 export default function HomePage() {
+  const isMobile = useIsMobile();
   const [lang, setLang] = useState<Lang>('en');
   const [scrollProgress, setScrollProgress] = useState(0);
   const [activeZoneOverride, setActiveZoneOverride] =
@@ -80,27 +82,47 @@ export default function HomePage() {
   useEffect(() => {
     gsap.registerPlugin(ScrollTrigger);
 
-    // Keep Lenis smooth scrolling active in BOTH normal and Pure 3D Tour modes!
-    const lenis = new Lenis({
-      duration: 1.15,
-      smoothWheel: true,
-    });
-    lenisRef.current = lenis;
+    // Disable Lenis smooth-scroll hijacking on touch/mobile so phones keep native 60fps momentum scrolling
+    const isTouchDevice =
+      window.matchMedia('(pointer: coarse)').matches ||
+      window.innerWidth < 768;
 
-    lenis.on('scroll', () => {
-      ScrollTrigger.update();
+    let lenis: Lenis | null = null;
+    let tickerCallback: ((time: number) => void) | null = null;
+    let onNativeScroll: (() => void) | null = null;
+
+    const handleUserScrollState = () => {
       const now =
         typeof performance !== 'undefined' ? performance.now() : Date.now();
       if (now < programmaticScrollUntilRef.current) return;
       setActiveZoneOverride((prev) => (prev !== null ? null : prev));
       setActiveHotspotId((prev) => (prev !== null ? null : prev));
-    });
-
-    const tickerCallback = (time: number) => {
-      lenis.raf(time * 1000);
     };
-    gsap.ticker.add(tickerCallback);
-    gsap.ticker.lagSmoothing(0);
+
+    if (!isTouchDevice) {
+      lenis = new Lenis({
+        duration: 1.15,
+        smoothWheel: true,
+      });
+      lenisRef.current = lenis;
+
+      lenis.on('scroll', () => {
+        ScrollTrigger.update();
+        handleUserScrollState();
+      });
+
+      tickerCallback = (time: number) => {
+        lenis?.raf(time * 1000);
+      };
+      gsap.ticker.add(tickerCallback);
+      gsap.ticker.lagSmoothing(0);
+    } else {
+      lenisRef.current = null;
+      onNativeScroll = () => {
+        handleUserScrollState();
+      };
+      window.addEventListener('scroll', onNativeScroll, { passive: true });
+    }
 
     const rootTrigger = ScrollTrigger.create({
       trigger: mainRef.current,
@@ -123,8 +145,15 @@ export default function HomePage() {
     return () => {
       rootTrigger.kill();
       caseLabTrigger.kill();
-      gsap.ticker.remove(tickerCallback);
-      lenis.destroy();
+      if (tickerCallback) {
+        gsap.ticker.remove(tickerCallback);
+      }
+      if (lenis) {
+        lenis.destroy();
+      }
+      if (onNativeScroll) {
+        window.removeEventListener('scroll', onNativeScroll);
+      }
     };
   }, []);
 
@@ -156,11 +185,14 @@ export default function HomePage() {
       consultation: 'consultation',
     };
     const el = document.getElementById(zoneSectionMap[zone]);
-    if (el && lenisRef.current) {
-      const now =
-        typeof performance !== 'undefined' ? performance.now() : Date.now();
-      programmaticScrollUntilRef.current = now + 1350;
+    if (!el) return;
+    const now =
+      typeof performance !== 'undefined' ? performance.now() : Date.now();
+    programmaticScrollUntilRef.current = now + 1350;
+    if (lenisRef.current) {
       lenisRef.current.scrollTo(el, { offset: 0 });
+    } else {
+      el.scrollIntoView({ behavior: 'smooth' });
     }
   };
 
@@ -210,6 +242,7 @@ export default function HomePage() {
           activeHotspotId={activeHotspotId}
           onSelectHotspot={setActiveHotspotId}
           onOpenVideo={setActiveYoutubeId}
+          isMobile={isMobile}
         />
       </Suspense>
 
@@ -239,7 +272,7 @@ export default function HomePage() {
           <FocusHudCard
             panToward="right"
             outerClassName="w-full max-w-[410px]"
-            className="rounded-3xl p-6 sm:p-7"
+            className="rounded-3xl p-4 sm:p-7"
           >
             <div>
               <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/35 bg-amber-200/10 px-3 py-1 text-[10px] font-semibold tracking-wide text-champagne-100 sm:text-[11px]">
@@ -361,6 +394,9 @@ export default function HomePage() {
           lang={lang}
           preselectedInterest={preselectedInterest}
         />
+
+        {/* Mobile bottom clearance so dock never covers content */}
+        <div className="h-24 md:h-0 pointer-events-none" aria-hidden="true" />
       </main>
 
       {/* Fixed Bottom-Right Floating Glass Toast for 3D Hotspots (Zero Zoom Scaling / Zero Clipping) */}

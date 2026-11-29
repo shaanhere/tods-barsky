@@ -370,12 +370,12 @@ function BookingCardContent({
             className="mt-2 flex flex-1 flex-col"
           >
             <div className="space-y-1.5">
-              {/* Row 1: Name + Phone (+ Email in 3rd col when expanded to 46vw) */}
+              {/* Row 1: Name + Phone (+ Email in 3rd col when expanded to 46vw) — always stacked 1-col on mobile */}
               <div
                 className={
                   isExpanded
-                    ? 'grid grid-cols-1 gap-2 md:grid-cols-3'
-                    : 'grid grid-cols-2 gap-2'
+                    ? 'grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-2'
+                    : 'grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-2'
                 }
               >
                 <div>
@@ -453,12 +453,12 @@ function BookingCardContent({
                 )}
               </div>
 
-              {/* Row 2: Email (when resting) + Specialist + Clinical Focus */}
+              {/* Row 2: Email (when resting) + Specialist + Clinical Focus — always stacked 1-col on mobile */}
               <div
                 className={
                   isExpanded
-                    ? 'grid grid-cols-2 gap-2'
-                    : 'grid grid-cols-3 gap-1.5'
+                    ? 'grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-2'
+                    : 'grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-1.5'
                 }
               >
                 {!isExpanded && (
@@ -543,12 +543,12 @@ function BookingCardContent({
                   </span>
                 </div>
 
-                {/* Constant 12-col Date + Time Stepper + Duration Row */}
-                <div className="grid grid-cols-12 gap-1.5">
-                  <div className="col-span-4">
+                {/* Mobile: Clean stacked rows (Date, Time Stepper, Duration); Desktop: Constant 12-col row */}
+                <div className="flex flex-col gap-3 md:grid md:grid-cols-12 md:gap-1.5">
+                  <div className="md:col-span-4">
                     <label
                       htmlFor="consult-date"
-                      className="block truncate text-[9.5px] font-medium text-slate-300"
+                      className="block truncate text-[10px] font-medium text-slate-300 md:text-[9.5px]"
                     >
                       {t.dateLabel}
                     </label>
@@ -561,29 +561,29 @@ function BookingCardContent({
                         setPreferredDate(e.target.value);
                         setTouched((p) => ({ ...p, date: true }));
                       }}
-                      className="mt-0.5 h-7 w-full rounded-lg border border-white/15 bg-slate-900/90 px-1.5 text-[11px] text-white [color-scheme:dark] focus:border-amber-200 focus:outline-none"
+                      className="mt-0.5 h-9 w-full rounded-lg border border-white/15 bg-slate-900/90 px-2 text-xs text-white [color-scheme:dark] focus:border-amber-200 focus:outline-none md:h-7 md:px-1.5 md:text-[11px]"
                     />
                   </div>
 
-                  <div className="col-span-5">
+                  <div className="md:col-span-5">
                     <label
                       htmlFor="consult-time"
-                      className="block truncate text-[9.5px] font-medium text-slate-300"
+                      className="block truncate text-[10px] font-medium text-slate-300 md:text-[9.5px]"
                     >
                       {dayMeta.isFriday
                         ? t.fridayHoursHint
                         : t.weekdayHoursHint}
                     </label>
-                    <div className="mt-0.5 flex items-center gap-0.5">
+                    <div className="mt-0.5 flex items-center gap-1 md:gap-0.5">
                       <button
                         type="button"
                         onClick={() => adjustTimeBy(-15)}
                         disabled={startMins <= dayMeta.openMins}
                         aria-label="Earlier by 15 minutes"
                         title="-15 min"
-                        className="flex h-7 w-6 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-slate-900/90 text-champagne-200 transition hover:border-amber-200/60 hover:bg-white/10 disabled:opacity-35"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-slate-900/90 text-champagne-200 transition hover:border-amber-200/60 hover:bg-white/10 disabled:opacity-35 md:h-7 md:w-6"
                       >
-                        <Minus className="h-3 w-3" />
+                        <Minus className="h-3.5 w-3.5 md:h-3 md:w-3" />
                       </button>
 
                       <input
@@ -597,7 +597,7 @@ function BookingCardContent({
                           setStartTime(e.target.value);
                           setTouched((p) => ({ ...p, time: true }));
                         }}
-                        className="h-7 w-full min-w-0 flex-1 rounded-lg border border-white/15 bg-slate-900/90 px-1 text-center text-[11px] font-semibold text-white [color-scheme:dark] focus:border-amber-200 focus:outline-none"
+                        className="h-9 w-full min-w-0 flex-1 rounded-lg border border-white/15 bg-slate-900/90 px-2 text-center text-xs font-semibold text-white [color-scheme:dark] focus:border-amber-200 focus:outline-none md:h-7 md:px-1 md:text-[11px]"
                       />
 
                       <button
@@ -606,18 +606,18 @@ function BookingCardContent({
                         disabled={startMins >= maxStartMins}
                         aria-label="Later by 15 minutes"
                         title="+15 min"
-                        className="flex h-7 w-6 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-slate-900/90 text-champagne-200 transition hover:border-amber-200/60 hover:bg-white/10 disabled:opacity-35"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-slate-900/90 text-champagne-200 transition hover:border-amber-200/60 hover:bg-white/10 disabled:opacity-35 md:h-7 md:w-6"
                       >
-                        <Plus className="h-3 w-3" />
+                        <Plus className="h-3.5 w-3.5 md:h-3 md:w-3" />
                       </button>
                     </div>
                   </div>
 
-                  <div className="col-span-3">
-                    <div className="truncate text-[9.5px] font-medium text-slate-300">
+                  <div className="md:col-span-3">
+                    <div className="truncate text-[10px] font-medium text-slate-300 md:text-[9.5px]">
                       {t.durationLabel}
                     </div>
-                    <div className="mt-0.5 grid grid-cols-3 gap-0.5">
+                    <div className="mt-0.5 grid grid-cols-3 gap-1.5 md:gap-0.5">
                       {t.durations.map((dObj) => {
                         const active = durationMins === dObj.mins;
                         return (
@@ -627,7 +627,7 @@ function BookingCardContent({
                             onClick={() =>
                               setDurationMins(dObj.mins as 30 | 45 | 60)
                             }
-                            className={`flex h-7 items-center justify-center rounded-lg border text-[10px] font-semibold transition ${
+                            className={`flex h-9 items-center justify-center rounded-lg border text-xs font-semibold transition md:h-7 md:text-[10px] ${
                               active
                                 ? 'border-amber-200/80 bg-champagne-400/20 text-champagne-100'
                                 : 'border-white/12 bg-slate-900/70 text-slate-300 hover:border-white/30'
@@ -858,7 +858,7 @@ export default function BookingMapFooter(props: BookingMapFooterProps) {
       <FocusHudCard
         panToward="left"
         outerClassName="ml-auto w-full max-w-[435px]"
-        className="rounded-3xl p-4 sm:p-4"
+        className="rounded-3xl p-4"
       >
         <BookingCardContent {...props} />
       </FocusHudCard>

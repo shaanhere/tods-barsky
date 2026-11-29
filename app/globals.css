@@ -25,22 +25,40 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Airy, luxury frosted dark-tinted HUD glass */
+/* Airy, luxury frosted dark-tinted HUD glass (lightweight opaque fill on mobile, frosted blur on desktop >= 768px) */
 .luxury-glass {
-  background: rgba(6, 12, 24, 0.6);
-  backdrop-filter: blur(14px) saturate(135%);
-  -webkit-backdrop-filter: blur(14px) saturate(135%);
-  border: 1px solid rgba(253, 230, 138, 0.2);
+  background: rgba(6, 12, 24, 0.9);
+  border: 1px solid rgba(253, 230, 138, 0.22);
   box-shadow: 0 18px 48px rgba(4, 9, 20, 0.36),
     inset 0 1px 0 rgba(255, 251, 235, 0.08);
 }
 
 .luxury-glass-subtle {
-  background: rgba(6, 12, 24, 0.52);
-  backdrop-filter: blur(12px) saturate(130%);
-  -webkit-backdrop-filter: blur(12px) saturate(130%);
-  border: 1px solid rgba(253, 230, 138, 0.18);
+  background: rgba(6, 12, 24, 0.88);
+  border: 1px solid rgba(253, 230, 138, 0.2);
   box-shadow: 0 12px 32px rgba(4, 9, 20, 0.28);
+}
+
+@media (min-width: 768px) {
+  .luxury-glass {
+    background: rgba(6, 12, 24, 0.6);
+    backdrop-filter: blur(14px) saturate(135%);
+    -webkit-backdrop-filter: blur(14px) saturate(135%);
+  }
+
+  .luxury-glass-subtle {
+    background: rgba(6, 12, 24, 0.52);
+    backdrop-filter: blur(12px) saturate(130%);
+    -webkit-backdrop-filter: blur(12px) saturate(130%);
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 @keyframes hotspotPulse {
@@ -92,9 +110,7 @@ body {
   --hud-pan-x: 0px;
   width: var(--rest-w, 100%);
   max-width: calc(100vw - 1.5rem);
-  background-color: rgba(2, 6, 23, 0.58);
-  backdrop-filter: blur(14px) saturate(135%);
-  -webkit-backdrop-filter: blur(14px) saturate(135%);
+  background-color: rgba(2, 6, 23, 0.88);
   border: 1px solid rgba(253, 230, 138, 0.2);
   box-shadow: 0 18px 48px rgba(4, 9, 20, 0.34),
     inset 0 1px 0 rgba(255, 251, 235, 0.08);
@@ -105,8 +121,15 @@ body {
     transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
     background-color 320ms cubic-bezier(0.22, 1, 0.36, 1),
     border-color 320ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1),
-    backdrop-filter 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (min-width: 768px) {
+  .hud-focus-card {
+    background-color: rgba(2, 6, 23, 0.58);
+    backdrop-filter: blur(14px) saturate(135%);
+    -webkit-backdrop-filter: blur(14px) saturate(135%);
+  }
 }
 
 .hud-focus-card--from-left {

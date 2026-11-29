@@ -76,7 +76,7 @@ export default function VideoModal({
 
   return (
     <div
-      className="pointer-events-auto fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-md"
+      className="pointer-events-auto fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/90 p-4 md:bg-slate-950/75 md:backdrop-blur-md"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -255,7 +255,7 @@ export function VideoLibraryDrawer({
 
   return (
     <div
-      className="pointer-events-auto fixed inset-0 z-[65] flex justify-end bg-slate-950/55 backdrop-blur-sm"
+      className="pointer-events-auto fixed inset-0 z-[65] flex justify-end bg-slate-950/85 md:bg-slate-950/55 md:backdrop-blur-sm"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
